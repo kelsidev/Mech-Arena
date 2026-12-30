@@ -1,6 +1,6 @@
 # Сводка проекта `Mech Arena`
 
-_Сгенерировано: 2026-12-30 15:32_
+_Сгенерировано: 2026-12-30 15:37_
 _Путь: `D:\Новая папка\gamedev\Mech Arena`_
 
 ## 1. Описание проекта
@@ -80,7 +80,7 @@ Mech Arena/
 │   ├── core-plugins.json  (666.0B)
 │   └── workspace.json  (5.3KB)
 ├── js/
-│   └── main.js  (51.4KB)
+│   └── main.js  (51.9KB)
 ├── .gitattributes  (66.0B)
 ├── .gitignore  (26.0B)
 ├── index.html  (1.0KB)
@@ -375,7 +375,7 @@ Mech Arena/
 </html>
 ```
 
-### `js/main.js`  (51.4KB)
+### `js/main.js`  (51.9KB)
 ```
 'use strict';
 
@@ -448,7 +448,7 @@ const WEAPONS = {
     magazineSize: 30,
     reloadTime: 1.5,
   },
-  // 🆕 Тяжёлый пулемёт — высокий темп, большой барабан, долгая перезарядка
+  // Тяжёлый пулемёт — высокий темп, большой барабан, долгая перезарядка
   heavyMG: {
     name: 'Пулемёт',
     fireRate: 15,
@@ -462,6 +462,21 @@ const WEAPONS = {
     muzzleOffset: CONFIG.weaponMuzzleOffset,
     magazineSize: 100,
     reloadTime: 2.8,
+  },
+  // 🆕 Дробовик — залп из 8 дробин, широкий конус, короткая дальность
+  shotgun: {
+    name: 'Дробовик',
+    fireRate: 1.6,
+    damage: 5,
+    bulletSpeed: 380,
+    spread: 0.85,
+    pellets: 8,
+    bulletLife: 0.35,
+    bulletSize: 3,
+    color: '#ff5522',
+    muzzleOffset: CONFIG.weaponMuzzleOffset,
+    magazineSize: 5,
+    reloadTime: 2.0,
   },
 };
 
@@ -562,22 +577,7 @@ class Weapon {
   reset() {
     this.cooldown = 0;
     this.reloading = false;
-    this.reloadTimer = 0;
-    this.ammo = this.magazineSize;
-  }
-
-  fire(x, y, angle, owner, bullets) {
-    if (!this.canFire()) return false;
-
-    this.cooldown = 1 / this.fireRate;
-    this.ammo--;
-
-    const mx = x + Math.cos(angle) * this.muzzleOffset;
-    const my = y + Math.sin(angle) * this.muzzleOffset;
-
-    for (let i = 0; i < this.pellets; i++) {
-      const a = angle + (Math.random() - 0.5) * this.spread;
-...[пропущено 1426 строк]...
+...[пропущено 1443 строк]...
     const my = this.player.y + Math.sin(angle) * dist;
 
     ctx.fillStyle = 'rgba(255, 221, 85, 0.55)';
@@ -620,7 +620,7 @@ class Weapon {
     ctx.fillText(`${Math.max(0, Math.round(hp))}/${maxHp}`, barX + 2, barY + 1);
   }
 
-  // 🆕 Отрисовка двух слотов оружия
+  // Отрисовка слотов оружия (теперь 3 слота)
   renderWeaponBar(ctx) {
     ctx.textBaseline = 'top';
 
@@ -715,7 +715,7 @@ class Weapon {
 
     ctx.fillText(`POS ${Math.round(this.player.x)},${Math.round(this.player.y)}`, 6, 6);
     ctx.fillText(`CAM ${Math.round(this.camera.x)},${Math.round(this.camera.y)}`, 6, 16);
-    ctx.fillText(`1/2/Q — оружие  R — перезарядка`, 6, 26);
+    ctx.fillText(`1/2/3/Q — оружие  R — перезарядка`, 6, 26);
   }
 
   renderDeathOverlay(ctx) {
@@ -1143,7 +1143,7 @@ html, body {
 
 - Файлов кода: **8**
 - Всего описаний проекта: **1**
-- Включено кода: **70.0KB**
+- Включено кода: **70.5KB**
 
 ---
 

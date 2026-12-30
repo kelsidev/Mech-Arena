@@ -69,7 +69,7 @@ const WEAPONS = {
     magazineSize: 30,
     reloadTime: 1.5,
   },
-  // 🆕 Тяжёлый пулемёт — высокий темп, большой барабан, долгая перезарядка
+  // Тяжёлый пулемёт — высокий темп, большой барабан, долгая перезарядка
   heavyMG: {
     name: 'Пулемёт',
     fireRate: 15,
@@ -83,6 +83,21 @@ const WEAPONS = {
     muzzleOffset: CONFIG.weaponMuzzleOffset,
     magazineSize: 100,
     reloadTime: 2.8,
+  },
+  // 🆕 Дробовик — залп из 8 дробин, широкий конус, короткая дальность
+  shotgun: {
+    name: 'Дробовик',
+    fireRate: 1.6,
+    damage: 5,
+    bulletSpeed: 380,
+    spread: 0.85,
+    pellets: 8,
+    bulletLife: 0.35,
+    bulletSize: 3,
+    color: '#ff5522',
+    muzzleOffset: CONFIG.weaponMuzzleOffset,
+    magazineSize: 5,
+    reloadTime: 2.0,
   },
 };
 
@@ -439,7 +454,7 @@ class InputManager {
     this.mouseEverMoved = false;
     this.mouseLeftDown = false;
 
-    // 🆕 UI-кнопки, тап по которым не создаёт джойстик
+    // UI-кнопки, тап по которым не создаёт джойстик
     this.uiButtons = [];
 
     window.addEventListener('keydown', (e) => {
@@ -459,7 +474,7 @@ class InputManager {
     });
 
     window.addEventListener('pointerdown', (e) => {
-      // 🆕 Сначала проверяем UI-кнопки
+      // Сначала проверяем UI-кнопки
       const base = this.screen.clientToBase(e.clientX, e.clientY);
       const btn = this._hitUIButton(base.x, base.y);
       if (btn) {
@@ -499,7 +514,7 @@ class InputManager {
     window.addEventListener('pointercancel', end);
   }
 
-  // 🆕 Регистрация UI-кнопки (координаты в base-единицах)
+  // Регистрация UI-кнопки (координаты в base-единицах)
   addUIButton(x, y, w, h, onTap) {
     this.uiButtons.push({ x, y, w, h, onTap });
   }
@@ -1199,15 +1214,16 @@ class Game {
     this.player = new Player(this.world.width / 2, this.world.height / 2);
     this.camera = { x: 0, y: 0 };
 
-    // 🆕 Менеджер оружия: словарь + порядок слотов
+    // Менеджер оружия: словарь + порядок слотов
     this.weapons = {
       machineGun: new Weapon(WEAPONS.machineGun),
       heavyMG:    new Weapon(WEAPONS.heavyMG),
+      shotgun:    new Weapon(WEAPONS.shotgun),
     };
-    this.weaponOrder = ['machineGun', 'heavyMG'];
+    this.weaponOrder = ['machineGun', 'heavyMG', 'shotgun'];
     this.currentWeaponKey = 'machineGun';
 
-    // 🆕 Регистрируем кликабельные слоты оружия в HUD
+    // Регистрируем кликабельные слоты оружия в HUD
     this._registerWeaponSlotButtons();
 
     this.bullets = [];
@@ -1225,12 +1241,12 @@ class Game {
     requestAnimationFrame(this.raf);
   }
 
-  // 🆕 Геттер активного оружия (совместимость с прежним API)
+  // Геттер активного оружия (совместимость с прежним API)
   get weapon() {
     return this.weapons[this.currentWeaponKey];
   }
 
-  // 🆕 Геометрия слотов в HUD (должна совпадать с renderWeaponBar)
+  // Геометрия слотов в HUD (должна совпадать с renderWeaponBar)
   _getWeaponSlotRect(index) {
     const slotW = 58;
     const slotH = 22;
@@ -1255,7 +1271,7 @@ class Game {
     }
   }
 
-  // 🆕 Переключение оружия по ключу
+  // Переключение оружия по ключу
   switchWeapon(key) {
     if (!this.weapons[key]) return false;
     if (key === this.currentWeaponKey) return false;
@@ -1273,7 +1289,7 @@ class Game {
     return true;
   }
 
-  // 🆕 Циклическое переключение (клавиша Q / Tab)
+  // Циклическое переключение (клавиша Q / Tab)
   cycleWeapon() {
     const idx = this.weaponOrder.indexOf(this.currentWeaponKey);
     const next = this.weaponOrder[(idx + 1) % this.weaponOrder.length];
@@ -1303,9 +1319,10 @@ class Game {
       }
     }
 
-    // 🆕 Переключение оружия с клавиатуры
+    // Переключение оружия с клавиатуры
     if (this.input.wasPressed('Digit1')) this.switchWeapon('machineGun');
     if (this.input.wasPressed('Digit2')) this.switchWeapon('heavyMG');
+    if (this.input.wasPressed('Digit3')) this.switchWeapon('shotgun');
     if (this.input.wasPressed('KeyQ') || this.input.wasPressed('Tab')) {
       this.cycleWeapon();
     }
@@ -1319,7 +1336,7 @@ class Game {
       this.deathTimer = 0;
     }
 
-    // 🆕 Обновляем ВСЕ оружия (перезарядка продолжается в фоне)
+    // Обновляем ВСЕ оружия (перезарядка продолжается в фоне)
     for (const w of Object.values(this.weapons)) {
       w.update(dt);
     }
@@ -1530,7 +1547,7 @@ class Game {
     this.player.x = this.world.width / 2;
     this.player.y = this.world.height / 2;
     this.deathTimer = 0;
-    // 🆕 Сбрасываем ВСЕ оружия
+    // Сбрасываем ВСЕ оружия
     for (const w of Object.values(this.weapons)) {
       w.reset();
     }
@@ -1666,7 +1683,7 @@ class Game {
     ctx.fillText(`${Math.max(0, Math.round(hp))}/${maxHp}`, barX + 2, barY + 1);
   }
 
-  // 🆕 Отрисовка двух слотов оружия
+  // Отрисовка слотов оружия (теперь 3 слота)
   renderWeaponBar(ctx) {
     ctx.textBaseline = 'top';
 
@@ -1761,7 +1778,7 @@ class Game {
 
     ctx.fillText(`POS ${Math.round(this.player.x)},${Math.round(this.player.y)}`, 6, 6);
     ctx.fillText(`CAM ${Math.round(this.camera.x)},${Math.round(this.camera.y)}`, 6, 16);
-    ctx.fillText(`1/2/Q — оружие  R — перезарядка`, 6, 26);
+    ctx.fillText(`1/2/3/Q — оружие  R — перезарядка`, 6, 26);
   }
 
   renderDeathOverlay(ctx) {
