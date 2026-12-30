@@ -1,44 +1,8 @@
-export const CONFIG = {
-  baseWidth: 480,
-  baseHeight: 270,
-  portraitRatio: 1.0,
+export function clamp(v, min, max) {
+  return Math.max(min, Math.min(max, v));
+}
 
-  // Арена
-  tileSize: 16,
-  arenaCols: 40,
-  arenaRows: 24,
-  wallThickness: 16,
-
-  // Игрок
-  playerSize: 12,
-  playerSpeed: 130,
-  playerMaxHp: 100,
-
-  // Противник
-  enemySize: 12,
-  enemySpeed: 60,
-  enemyMaxHp: 30,
-
-  // Смерть
-  respawnDelay: 1.5,
-
-  // Джойстик
-  joystickRadius: 44,
-  joystickKnobRadius: 18,
-  joystickDeadzone: 0.15,
-
-  // Оружие
-  weaponMuzzleOffset: 8,
-};
-
-// Смещения «пушки» для 8 направлений (используется в Player и Enemy)
-export const CANNON_OFFSETS = [
-  { x:  7, y:  0 },
-  { x:  5, y:  5 },
-  { x:  0, y:  7 },
-  { x: -5, y:  5 },
-  { x: -7, y:  0 },
-  { x: -5, y: -5 },
-  { x:  0, y: -7 },
-  { x:  5, y: -5 },
-];
+// Индекс одного из 8 направлений по углу (радианы)
+export function angle8(angle) {
+  return ((Math.round(angle / (Math.PI / 4)) % 8) + 8) % 8;
+}

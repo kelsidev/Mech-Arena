@@ -1,44 +1,65 @@
-export const CONFIG = {
-  baseWidth: 480,
-  baseHeight: 270,
-  portraitRatio: 1.0,
+import { CONFIG } from './config.js';
 
-  // Арена
-  tileSize: 16,
-  arenaCols: 40,
-  arenaRows: 24,
-  wallThickness: 16,
-
-  // Игрок
-  playerSize: 12,
-  playerSpeed: 130,
-  playerMaxHp: 100,
-
-  // Противник
-  enemySize: 12,
-  enemySpeed: 60,
-  enemyMaxHp: 30,
-
-  // Смерть
-  respawnDelay: 1.5,
-
-  // Джойстик
-  joystickRadius: 44,
-  joystickKnobRadius: 18,
-  joystickDeadzone: 0.15,
-
-  // Оружие
-  weaponMuzzleOffset: 8,
+export const WEAPONS = {
+  machineGun: {
+    name: 'Machine Gun',
+    fireRate: 10,
+    damage: 5,
+    bulletSpeed: 420,
+    spread: 0.06,
+    pellets: 1,
+    bulletLife: 1.0,
+    bulletSize: 3,
+    color: '#ffdd55',
+    muzzleOffset: CONFIG.weaponMuzzleOffset,
+    magazineSize: 30,
+    reloadTime: 1.5,
+  },
+  // Тяжёлый пулемёт — высокий темп, большой барабан, долгая перезарядка
+  heavyMG: {
+    name: 'Пулемёт',
+    fireRate: 15,
+    damage: 5,
+    bulletSpeed: 380,
+    spread: 0.15,
+    pellets: 1,
+    bulletLife: 0.85,
+    bulletSize: 3,
+    color: '#ff9933',
+    muzzleOffset: CONFIG.weaponMuzzleOffset,
+    magazineSize: 100,
+    reloadTime: 2.8,
+  },
+  // Дробовик — залп из 8 дробин, широкий конус, короткая дальность
+  shotgun: {
+    name: 'Дробовик',
+    fireRate: 1.6,
+    damage: 5,
+    bulletSpeed: 380,
+    spread: 0.85,
+    pellets: 8,
+    bulletLife: 0.35,
+    bulletSize: 3,
+    color: '#ff5522',
+    muzzleOffset: CONFIG.weaponMuzzleOffset,
+    magazineSize: 5,
+    reloadTime: 2.0,
+  },
+  // Лазер — пробивает противников насквозь, оставляет светящийся след
+  laser: {
+    name: 'Laser',
+    fireRate: 6,
+    damage: 14,
+    bulletSpeed: 600,
+    spread: 0.01,
+    pellets: 1,
+    bulletLife: 0.7,
+    bulletSize: 3,
+    color: '#00e5ff',
+    muzzleOffset: CONFIG.weaponMuzzleOffset,
+    magazineSize: 20,
+    reloadTime: 2.0,
+    pierce: true,
+    pierceCount: 999,
+  },
 };
-
-// Смещения «пушки» для 8 направлений (используется в Player и Enemy)
-export const CANNON_OFFSETS = [
-  { x:  7, y:  0 },
-  { x:  5, y:  5 },
-  { x:  0, y:  7 },
-  { x: -5, y:  5 },
-  { x: -7, y:  0 },
-  { x: -5, y: -5 },
-  { x:  0, y: -7 },
-  { x:  5, y: -5 },
-];

@@ -19,6 +19,13 @@ export const CONFIG = {
   enemySpeed: 60,
   enemyMaxHp: 30,
 
+  // Спавн противников
+  spawnInterval: 2.0,               // сек между спавнами
+  spawnMaxEnemies: 5,               // максимум одновременно активных
+  spawnMinDistanceFromPlayer: 100,  // px — не спавнить ближе к игроку
+  spawnMinDistanceBetween: 40,      // px — не спавнить поверх другого врага
+  showSpawnPoints: true,           // отладка: рисовать точки появления
+
   // Смерть
   respawnDelay: 1.5,
 

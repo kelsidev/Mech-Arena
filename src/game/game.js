@@ -3,11 +3,11 @@ import { WEAPONS } from '../config/weapons.js';
 import { clamp } from '../utils/math.js';
 import { getWeaponSlotRect } from '../utils/ui-layout.js';
 import { Player } from '../entities/player.js';
-import { Enemy } from '../entities/enemy.js';
 import { Weapon } from '../entities/weapon.js';
 import { EffectsManager } from '../fx/effects-manager.js';
 import { renderArena } from '../render/arena-renderer.js';
 import { HudRenderer } from '../render/hud-renderer.js';
+import { SpawnManager } from './spawn-manager.js';
 
 export class Game {
   constructor(screen, input, sound) {
@@ -38,8 +38,7 @@ export class Game {
     this.muzzleFlash = 0;
 
     this.enemies = [];
-    // [Stage 4] Спавн врагов переедет в WaveManager; пока оставляем 1 для отладки.
-    this.enemies.push(new Enemy(this.player.x + 100, this.player.y));
+    this.spawnManager = new SpawnManager();
 
     this.effects = new EffectsManager();
     this.hud = new HudRenderer(this);
@@ -134,6 +133,7 @@ export class Game {
     this.player.setAimAngle(this._computeAimAngle());
     this.player.update(dt, this.input, this.world);
 
+    this._updateSpawning(dt);
     this._updateEnemies(dt);
     this._resolvePlayerEnemyOverlap();
     this._updateShooting();
@@ -163,6 +163,13 @@ export class Game {
     this.effects.update(dt);
 
     this.input.endFrame();
+  }
+
+  _updateSpawning(dt) {
+    const spawned = this.spawnManager.update(
+      dt, this.world, this.player, this.enemies, this.effects
+    );
+    for (const e of spawned) this.enemies.push(e);
   }
 
   _computeAimAngle() {
@@ -348,6 +355,7 @@ export class Game {
     for (const w of Object.values(this.weapons)) {
       w.reset();
     }
+    this.spawnManager.reset();
   }
 
   render() {
@@ -365,6 +373,7 @@ export class Game {
     ctx.save();
     ctx.translate(-camX, -camY);
     renderArena(ctx, camX, camY, viewW, viewH);
+    this.spawnManager.render(ctx);
     this.renderEnemies(ctx);
     this.player.render(ctx);
     this.renderBullets(ctx);
