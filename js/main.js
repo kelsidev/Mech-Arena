@@ -20,12 +20,15 @@ const CONFIG = {
   playerMaxHp: 100,
 
   // Смерть
-  respawnDelay: 1.5,        // секунд до респавна (в будущем — возврат в гараж)
+  respawnDelay: 1.5,
 
   // Джойстик
   joystickRadius: 44,
   joystickKnobRadius: 18,
   joystickDeadzone: 0.15,
+
+  // Оружие
+  weaponMuzzleOffset: 8,
 };
 
 function clamp(v, min, max) {
@@ -42,6 +45,124 @@ const CANNON_OFFSETS = [
   { x:  0, y: -7 },
   { x:  5, y: -5 },
 ];
+
+// ============================================================
+//  ОРУЖИЕ
+// ============================================================
+const WEAPONS = {
+  machineGun: {
+    name: 'Machine Gun',
+    fireRate: 10,          // выстрелов/сек
+    damage: 5,
+    bulletSpeed: 420,
+    spread: 0.06,          // радиан (~3.4°)
+    pellets: 1,
+    bulletLife: 1.0,
+    bulletSize: 3,
+    color: '#ffdd55',
+    muzzleOffset: CONFIG.weaponMuzzleOffset,
+  },
+};
+
+class Bullet {
+  constructor(x, y, vx, vy, damage, owner, life, size, color) {
+    this.x = x;
+    this.y = y;
+    this.vx = vx;
+    this.vy = vy;
+    this.damage = damage;
+    this.owner = owner;     // 'player' | 'enemy' (на будущее)
+    this.life = life;
+    this.size = size;
+    this.color = color;
+    this.alive = true;
+  }
+
+  update(dt, world) {
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+    this.life -= dt;
+
+    // Коллизия со стенами (стены = 1 тайл по периметру)
+    const wt = CONFIG.wallThickness;
+    if (this.x < wt || this.x > world.width - wt ||
+        this.y < wt || this.y > world.height - wt) {
+      this.alive = false;
+      return;
+    }
+
+    if (this.life <= 0) this.alive = false;
+  }
+
+  render(ctx) {
+    const half = this.size / 2;
+    const x = Math.round(this.x);
+    const y = Math.round(this.y);
+
+    // Тело пули
+    ctx.fillStyle = this.color;
+    ctx.fillRect(x - half, y - half, this.size, this.size);
+
+    // Блик
+    ctx.fillStyle = '#fff6d0';
+    ctx.fillRect(x - 1, y - 1, 2, 2);
+  }
+}
+
+class Weapon {
+  constructor(config) {
+    this.name = config.name;
+    this.fireRate = config.fireRate;
+    this.damage = config.damage;
+    this.bulletSpeed = config.bulletSpeed;
+    this.spread = config.spread || 0;
+    this.pellets = config.pellets || 1;
+    this.bulletLife = config.bulletLife || 1.0;
+    this.bulletSize = config.bulletSize || 3;
+    this.color = config.color || '#ffdd55';
+    this.muzzleOffset = config.muzzleOffset || 8;
+
+    this.cooldown = 0;
+  }
+
+  update(dt) {
+    if (this.cooldown > 0) this.cooldown = Math.max(0, this.cooldown - dt);
+  }
+
+  canFire() {
+    return this.cooldown <= 0;
+  }
+
+  reset() {
+    this.cooldown = 0;
+  }
+
+  // Возвращает true, если выстрел произведён
+  fire(x, y, angle, owner, bullets) {
+    if (!this.canFire()) return false;
+
+    this.cooldown = 1 / this.fireRate;
+
+    const mx = x + Math.cos(angle) * this.muzzleOffset;
+    const my = y + Math.sin(angle) * this.muzzleOffset;
+
+    for (let i = 0; i < this.pellets; i++) {
+      const a = angle + (Math.random() - 0.5) * this.spread;
+      bullets.push(new Bullet(
+        mx, my,
+        Math.cos(a) * this.bulletSpeed,
+        Math.sin(a) * this.bulletSpeed,
+        this.damage,
+        owner,
+        this.bulletLife,
+        this.bulletSize,
+        this.color
+      ));
+    }
+
+    return true;
+  }
+}
 
 // ============================================================
 //  ЭКРАН
@@ -106,10 +227,11 @@ class InputManager {
     // Клавиши, срабатывающие по нажатию (edge-triggered)
     this.justPressed = new Set();
 
-    // --- Мышь (для прицеливания на десктопе) ---
+    // --- Мышь (прицеливание и стрельба на десктопе) ---
     this.mouseScreenX = 0;
     this.mouseScreenY = 0;
     this.mouseEverMoved = false;
+    this.mouseLeftDown = false;
 
     window.addEventListener('keydown', (e) => {
       if (!this.keys.has(e.code)) {
@@ -124,31 +246,43 @@ class InputManager {
     window.addEventListener('blur', () => {
       this.keys.clear();
       this.pointers.clear();
+      this.mouseLeftDown = false;
     });
 
     window.addEventListener('pointerdown', (e) => {
+      // Мышь НЕ создаёт джойстик — только отслеживаем ЛКМ
+      if (e.pointerType === 'mouse') {
+        if (e.button === 0) this.mouseLeftDown = true;
+        return;
+      }
       this.pointers.set(e.pointerId, {
         x: e.clientX, y: e.clientY,
         startX: e.clientX, startY: e.clientY,
       });
     });
+
     window.addEventListener('pointermove', (e) => {
       const p = this.pointers.get(e.pointerId);
       if (p) { p.x = e.clientX; p.y = e.clientY; }
 
-      // Трекаем мышь (только pointerType === 'mouse', не touch)
       if (e.pointerType === 'mouse') {
         this.mouseScreenX = e.clientX;
         this.mouseScreenY = e.clientY;
         this.mouseEverMoved = true;
       }
     });
-    const end = (e) => this.pointers.delete(e.pointerId);
+
+    const end = (e) => {
+      if (e.pointerType === 'mouse') {
+        this.mouseLeftDown = false;
+        return;
+      }
+      this.pointers.delete(e.pointerId);
+    };
     window.addEventListener('pointerup', end);
     window.addEventListener('pointercancel', end);
   }
 
-  // Вызывается из Game.update() в конце кадра — сбрасывает edge-состояния
   endFrame() {
     this.justPressed.clear();
   }
@@ -181,10 +315,7 @@ class InputManager {
     return null;
   }
 
-  getJoystick() {
-    const pointer = this._findLeftPointer();
-    if (!pointer) return null;
-
+  _computeJoystick(pointer) {
     const base = this.screen.clientToBase(pointer.startX, pointer.startY);
     const cur  = this.screen.clientToBase(pointer.x, pointer.y);
 
@@ -210,33 +341,14 @@ class InputManager {
     };
   }
 
+  getJoystick() {
+    const pointer = this._findLeftPointer();
+    return pointer ? this._computeJoystick(pointer) : null;
+  }
+
   getAimJoystick() {
     const pointer = this._findRightPointer();
-    if (!pointer) return null;
-
-    const base = this.screen.clientToBase(pointer.startX, pointer.startY);
-    const cur  = this.screen.clientToBase(pointer.x, pointer.y);
-
-    const dx = cur.x - base.x;
-    const dy = cur.y - base.y;
-    const len = Math.hypot(dx, dy);
-    const maxR = CONFIG.joystickRadius;
-    const clampedLen = Math.min(len, maxR);
-
-    const knobOffsetX = len > 0 ? dx / len * clampedLen : 0;
-    const knobOffsetY = len > 0 ? dy / len * clampedLen : 0;
-
-    const active = len > maxR * CONFIG.joystickDeadzone;
-
-    return {
-      baseX: base.x,
-      baseY: base.y,
-      knobX: base.x + knobOffsetX,
-      knobY: base.y + knobOffsetY,
-      vectorX: active ? dx / len : 0,
-      vectorY: active ? dy / len : 0,
-      magnitude: active ? Math.min(1, len / maxR) : 0,
-    };
+    return pointer ? this._computeJoystick(pointer) : null;
   }
 
   getMoveVector() {
@@ -257,7 +369,6 @@ class InputManager {
     return { x: dx / len, y: dy / len, magnitude: 1 };
   }
 
-  // Мышь считается активным прицелом, только если курсор внутри canvas
   hasMouseAim() {
     if (!this.mouseEverMoved) return false;
     const r = this.screen.rect;
@@ -267,6 +378,21 @@ class InputManager {
 
   getMouseBasePos() {
     return this.screen.clientToBase(this.mouseScreenX, this.mouseScreenY);
+  }
+
+  // Условие «стрелять» (см. Game._updateShooting)
+  isFiring() {
+    // Мобильный: авто-огонь при активном правом джойстике
+    const aimJoy = this.getAimJoystick();
+    if (aimJoy && aimJoy.magnitude > 0) return true;
+
+    // Десктоп: ЛКМ с прицелом мышью
+    if (this.hasMouseAim() && this.mouseLeftDown) return true;
+
+    // Универсально: пробел — огонь в текущем направлении
+    if (this.keys.has('Space')) return true;
+
+    return false;
   }
 }
 
@@ -280,13 +406,11 @@ class Player {
     this.size = CONFIG.playerSize;
     this.speed = CONFIG.playerSpeed;
 
-    // --- Здоровье ---
     this.maxHp = CONFIG.playerMaxHp;
     this.hp = this.maxHp;
-    this.invulnerable = false;   // i-frames (используем в будущем)
-    this.hitFlash = 0;           // таймер визуальной вспышки при уроне
+    this.invulnerable = false;
+    this.hitFlash = 0;
 
-    // --- Поворот ---
     this.angle = 0;
     this.facing8 = 0;
     this.aimAngle = null;
@@ -300,7 +424,6 @@ class Player {
     this.aimAngle = angle;
   }
 
-  // Возвращает true, если урон был применён
   takeDamage(amount) {
     if (this.isDead) return false;
     if (this.invulnerable) return false;
@@ -330,7 +453,6 @@ class Player {
       this.hitFlash = Math.max(0, this.hitFlash - dt);
     }
 
-    // Мёртвый робот не двигается
     if (this.isDead) return;
 
     const move = input.getMoveVector();
@@ -366,7 +488,6 @@ class Player {
     const half = this.size / 2;
 
     if (this.isDead) {
-      // Потухший робот
       ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
       ctx.fillRect(x - half + 2, y - half + 2, this.size, this.size);
       ctx.fillStyle = '#2a2a2a';
@@ -376,27 +497,21 @@ class Player {
       return;
     }
 
-    // Тень
     ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
     ctx.fillRect(x - half + 2, y - half + 2, this.size, this.size);
 
-    // Вспышка урона (перекрывает цвета корпуса)
     const flashed = this.hitFlash > 0;
 
-    // Корпус
     ctx.fillStyle = flashed ? '#a83a3a' : '#2d3540';
     ctx.fillRect(x - half, y - half, this.size, this.size);
 
-    // Внутренняя панель
     ctx.fillStyle = flashed ? '#d24a4a' : '#3d4653';
     ctx.fillRect(x - half + 1, y - half + 1, this.size - 2, this.size - 2);
 
-    // Пушка
     const c = CANNON_OFFSETS[this.facing8];
     ctx.fillStyle = '#e8b44a';
     ctx.fillRect(x + c.x - 2, y + c.y - 2, 4, 4);
 
-    // Блик
     ctx.fillStyle = '#fff6d0';
     ctx.fillRect(x + c.x - 1, y + c.y - 1, 2, 2);
   }
@@ -418,7 +533,11 @@ class Game {
     this.player = new Player(this.world.width / 2, this.world.height / 2);
     this.camera = { x: 0, y: 0 };
 
-    // Пауза перед респавном
+    // Оружие и пули
+    this.weapon = new Weapon(WEAPONS.machineGun);
+    this.bullets = [];
+    this.muzzleFlash = 0;
+
     this.deathTimer = 0;
 
     this.lastTime = performance.now();
@@ -451,11 +570,27 @@ class Game {
       this.deathTimer = 0;
     }
 
-    // --- Прицеливание (задача 5) ---
+    // --- Оружие: тик кулдауна ---
+    this.weapon.update(dt);
+
+    // --- Прицел ---
     this.player.setAimAngle(this._computeAimAngle());
 
+    // --- Игрок ---
     this.player.update(dt, this.input, this.world);
 
+    // --- Стрельба ---
+    this._updateShooting();
+
+    // --- Пули ---
+    this._updateBullets(dt);
+
+    // --- Вспышка ---
+    if (this.muzzleFlash > 0) {
+      this.muzzleFlash = Math.max(0, this.muzzleFlash - dt);
+    }
+
+    // --- Камера ---
     const viewW = CONFIG.baseWidth;
     const viewH = CONFIG.baseHeight;
     this.camera.x = clamp(this.player.x - viewW / 2, 0, this.world.width  - viewW);
@@ -464,22 +599,19 @@ class Game {
     this.input.endFrame();
   }
 
-  // Возвращает угол прицела (радианы) или null → поворот по движению
   _computeAimAngle() {
-    // 1. Правый джойстик (тач / мышь-драг) — приоритет
     const aimJoy = this.input.getAimJoystick();
     if (aimJoy && aimJoy.magnitude > 0) {
       return Math.atan2(aimJoy.vectorY, aimJoy.vectorX);
     }
 
-    // 2. Мышь: от игрока к курсору (мировые координаты)
     if (this.input.hasMouseAim()) {
       const m = this.input.getMouseBasePos();
       const worldX = m.x + this.camera.x;
       const worldY = m.y + this.camera.y;
       const dx = worldX - this.player.x;
       const dy = worldY - this.player.y;
-      if (dx * dx + dy * dy > 1) {   // защита от atan2(0,0)
+      if (dx * dx + dy * dy > 1) {
         return Math.atan2(dy, dx);
       }
     }
@@ -487,11 +619,34 @@ class Game {
     return null;
   }
 
+  _updateShooting() {
+    if (this.player.isDead) return;
+    if (!this.input.isFiring()) return;
+
+    const fired = this.weapon.fire(
+      this.player.x, this.player.y, this.player.angle,
+      'player', this.bullets
+    );
+
+    if (fired) {
+      this.muzzleFlash = 0.07;
+    }
+  }
+
+  _updateBullets(dt) {
+    for (let i = this.bullets.length - 1; i >= 0; i--) {
+      const b = this.bullets[i];
+      b.update(dt, this.world);
+      if (!b.alive) this.bullets.splice(i, 1);
+    }
+  }
+
   respawn() {
     this.player.revive();
     this.player.x = this.world.width / 2;
     this.player.y = this.world.height / 2;
     this.deathTimer = 0;
+    this.weapon.reset();
   }
 
   render() {
@@ -508,6 +663,8 @@ class Game {
     ctx.translate(-camX, -camY);
     this.renderArena(ctx, camX, camY, viewW, viewH);
     this.player.render(ctx);
+    this.renderBullets(ctx);
+    this.renderMuzzleFlash(ctx);
     ctx.restore();
 
     this.renderHUD(ctx);
@@ -556,10 +713,32 @@ class Game {
     ctx.strokeRect(0.5, 0.5, cols * ts - 1, rows * ts - 1);
   }
 
-  // Полоса здоровья в левом верхнем углу
+  renderBullets(ctx) {
+    for (const b of this.bullets) {
+      b.render(ctx);
+    }
+  }
+
+  renderMuzzleFlash(ctx) {
+    if (this.muzzleFlash <= 0) return;
+    if (this.player.isDead) return;
+
+    const angle = this.player.angle;
+    const dist = this.weapon.muzzleOffset;
+    const mx = this.player.x + Math.cos(angle) * dist;
+    const my = this.player.y + Math.sin(angle) * dist;
+
+    // Внешнее свечение
+    ctx.fillStyle = 'rgba(255, 221, 85, 0.55)';
+    ctx.fillRect(mx - 4, my - 4, 8, 8);
+    // Ядро
+    ctx.fillStyle = '#fff6d0';
+    ctx.fillRect(mx - 2, my - 2, 4, 4);
+  }
+
   renderHealthBar(ctx) {
     const barX = 6;
-    const barY = 42;   // под HUD-панелью
+    const barY = 42;
     const barW = 120;
     const barH = 10;
 
@@ -567,15 +746,12 @@ class Game {
     const maxHp = this.player.maxHp;
     const ratio = maxHp > 0 ? hp / maxHp : 0;
 
-    // Фон
     ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
     ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
 
-    // Пустая шкала
     ctx.fillStyle = '#3a1a1a';
     ctx.fillRect(barX, barY, barW, barH);
 
-    // Заполнение — цвет зависит от доли HP
     let fillColor;
     if (ratio > 0.6)      fillColor = '#4ec36b';
     else if (ratio > 0.3) fillColor = '#e8b44a';
@@ -584,12 +760,10 @@ class Game {
     ctx.fillStyle = fillColor;
     ctx.fillRect(barX, barY, Math.round(barW * ratio), barH);
 
-    // Обводка
     ctx.strokeStyle = '#0d0d12';
     ctx.lineWidth = 1;
     ctx.strokeRect(barX - 0.5, barY - 0.5, barW + 1, barH + 1);
 
-    // Число HP
     ctx.fillStyle = '#fff6d0';
     ctx.font = '8px monospace';
     ctx.textBaseline = 'top';
@@ -597,14 +771,12 @@ class Game {
   }
 
   renderJoystick(ctx) {
-    // Левый — движение (жёлтый)
     const moveJoy = this.input.getJoystick();
     if (moveJoy) {
       this._drawJoystick(ctx, moveJoy,
         'rgba(232, 180, 74, 0.6)', '#e8b44a');
     }
 
-    // Правый — прицел (синий)
     const aimJoy = this.input.getAimJoystick();
     if (aimJoy) {
       this._drawJoystick(ctx, aimJoy,
@@ -644,18 +816,15 @@ class Game {
   }
 
   renderDeathOverlay(ctx) {
-    // Затемнение
     ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
     ctx.fillRect(0, 0, CONFIG.baseWidth, CONFIG.baseHeight);
 
-    // Заголовок
     ctx.fillStyle = '#d24a4a';
     ctx.font = 'bold 24px monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('РОБОТ УНИЧТОЖЕН', CONFIG.baseWidth / 2, CONFIG.baseHeight / 2 - 10);
 
-    // Таймер до возврата
     const left = Math.max(0, CONFIG.respawnDelay - this.deathTimer);
     ctx.fillStyle = '#cfd3dc';
     ctx.font = '10px monospace';
@@ -703,5 +872,5 @@ window.addEventListener('DOMContentLoaded', () => {
   const input  = new InputManager(screen);
   const game   = new Game(screen, input);
 
-  window.__game = { screen, input, game, CONFIG };
+  window.__game = { screen, input, game, CONFIG, WEAPONS };
 });

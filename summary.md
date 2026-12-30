@@ -1,6 +1,6 @@
 # Сводка проекта `Mech Arena`
 
-_Сгенерировано: 2026-12-30 13:43_
+_Сгенерировано: 2026-12-30 14:25_
 _Путь: `D:\Новая папка\gamedev\Mech Arena`_
 
 ## 1. Описание проекта
@@ -65,22 +65,281 @@ Boss arena - Отдельная площадка для Боссов
 - Пауза.
 - Победа.
 - Поражение.
-- Магазин разблокировок.
+- Магазин разблокировок.
+
+7. При вайбкодинге нейросеть должна скидывать полные версии изменённых/созданных файлов.
 ```
 
 ## 2. Структура папок и файлов
 
 ```
 Mech Arena/
+├── .obsidian/
+│   ├── app.json  (2.0B)
+│   ├── appearance.json  (48.0B)
+│   ├── core-plugins.json  (666.0B)
+│   └── workspace.json  (5.3KB)
 ├── js/
-│   └── main.js  (18.0KB)
+│   └── main.js  (21.4KB)
+├── .gitattributes  (66.0B)
+├── .gitignore  (26.0B)
 ├── index.html  (1.0KB)
+├── LICENSE  (1.1KB)
 ├── make_summary.py  (10.2KB)
-├── project.txt  (3.5KB)
+├── project.txt  (3.7KB)
 └── style.css  (1.4KB)
 ```
 
-## 3. Исходный код (4 файлов)
+## 3. Исходный код (8 файлов)
+
+### `.obsidian/app.json`  (2.0B)
+```
+{}
+```
+
+### `.obsidian/appearance.json`  (48.0B)
+```
+{
+  "showRibbon": false,
+  "theme": "obsidian"
+}
+```
+
+### `.obsidian/core-plugins.json`  (666.0B)
+```
+{
+  "file-explorer": true,
+  "global-search": true,
+  "switcher": true,
+  "graph": true,
+  "backlink": true,
+  "canvas": true,
+  "outgoing-link": true,
+  "tag-pane": true,
+  "footnotes": false,
+  "properties": true,
+  "page-preview": true,
+  "daily-notes": true,
+  "templates": true,
+  "note-composer": true,
+  "command-palette": true,
+  "slash-command": false,
+  "editor-status": true,
+  "bookmarks": true,
+  "zk-prefixer": false,
+  "random-note": false,
+  "outline": true,
+  "word-count": true,
+  "slides": false,
+  "audio-recorder": false,
+  "workspaces": false,
+  "file-recovery": true,
+  "publish": false,
+  "sync": true,
+  "bases": true,
+  "webviewer": false
+}
+```
+
+### `.obsidian/workspace.json`  (5.3KB)
+```
+{
+  "main": {
+    "id": "161051c3597aa57c",
+    "type": "split",
+    "children": [
+      {
+        "id": "8758ffccdb75be11",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "6c0b639f91eef690",
+            "type": "leaf",
+            "state": {
+              "type": "markdown",
+              "state": {
+                "file": "summary.md",
+                "mode": "source",
+                "source": false,
+                "backlinks": null,
+                "propertiesDisplay": null,
+                "inlineTitle": null
+              },
+              "icon": "lucide-file",
+              "title": "summary"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "vertical"
+  },
+  "left": {
+    "id": "335d7c30e63e70ba",
+    "type": "split",
+    "children": [
+      {
+        "id": "d79c31d0f1f5b406",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "36012535bf723607",
+            "type": "leaf",
+            "state": {
+              "type": "file-explorer",
+              "state": {
+                "sortOrder": "alphabetical",
+                "autoReveal": false,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-folder-closed",
+              "title": "Файловый менеджер"
+            }
+          },
+          {
+            "id": "946ed8f8eb1b50bb",
+            "type": "leaf",
+            "state": {
+              "type": "search",
+              "state": {
+                "query": "",
+                "matchingCase": false,
+                "explainSearch": false,
+                "collapseAll": false,
+                "extraContext": false,
+                "sortOrder": "byRelevance"
+              },
+              "icon": "lucide-search",
+              "title": "Поиск"
+            }
+          },
+          {
+            "id": "ec0d1293cfd11d91",
+            "type": "leaf",
+            "state": {
+              "type": "bookmarks",
+              "state": {
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-bookmark",
+              "title": "Закладки"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "horizontal",
+    "width": 300
+  },
+  "right": {
+    "id": "a120f7bdd61b1362",
+    "type": "split",
+    "children": [
+      {
+        "id": "53e25d256fec7964",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "154e6ce40764c5d5",
+            "type": "leaf",
+            "state": {
+              "type": "backlink",
+              "state": {
+                "file": "summary.md",
+                "collapseAll": false,
+                "extraContext": false,
+                "sortOrder": "alphabetical",
+                "showSearch": false,
+                "searchQuery": "",
+                "backlinkCollapsed": false,
+                "unlinkedCollapsed": true
+              },
+              "icon": "links-coming-in",
+              "title": "Обратные ссылки"
+            }
+          },
+          {
+            "id": "f567ef9aabeb1edd",
+            "type": "leaf",
+            "state": {
+              "type": "outgoing-link",
+              "state": {
+                "file": "summary.md",
+                "linksCollapsed": false,
+                "unlinkedCollapsed": true
+              },
+              "icon": "links-going-out",
+              "title": "Исходящие ссылки"
+            }
+          },
+          {
+            "id": "ec042be3ab4fe41b",
+            "type": "leaf",
+            "state": {
+              "type": "tag",
+              "state": {
+                "sortOrder": "frequency",
+                "useHierarchy": true,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-tags",
+              "title": "Теги"
+            }
+          },
+          {
+            "id": "f8b7728282777161",
+            "type": "leaf",
+            "state": {
+              "type": "all-properties",
+              "state": {
+                "sortOrder": "frequency",
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-archive",
+              "title": "Все свойства"
+            }
+          },
+          {
+            "id": "b983a8ef24f5a25b",
+            "type": "leaf",
+            "state": {
+              "type": "outline",
+              "state": {
+                "file": "summary.md",
+                "followCursor": false,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-list",
+              "title": "Структура"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "horizontal",
+    "width": 300,
+    "collapsed": true
+  },
+  "left-ribbon": {
+    "hiddenItems": {
+      "switcher:Меню быстрого перехода": false,
+      "graph:Граф": false,
+      "canvas:Создать новый холст": false,
+      "daily-notes:Сегодняшняя заметка": false,
+      "templates:Вставить шаблон": false,
+      "command-palette:Открыть палитру команд": false,
+      "bases:Создать новую базу": false
+    }
+  },
+  "active": "6c0b639f91eef690",
+  "lastOpenFiles": []
+}
+```
 
 ### `index.html`  (1.0KB)
 ```
@@ -116,7 +375,7 @@ Mech Arena/
 </html>
 ```
 
-### `js/main.js`  (18.0KB)
+### `js/main.js`  (21.4KB)
 ```
 'use strict';
 
@@ -226,6 +485,11 @@ class InputManager {
     // Клавиши, срабатывающие по нажатию (edge-triggered)
     this.justPressed = new Set();
 
+    // --- Мышь (для прицеливания на десктопе) ---
+    this.mouseScreenX = 0;
+    this.mouseScreenY = 0;
+    this.mouseEverMoved = false;
+
     window.addEventListener('keydown', (e) => {
       if (!this.keys.has(e.code)) {
         this.justPressed.add(e.code);
@@ -250,6 +514,13 @@ class InputManager {
     window.addEventListener('pointermove', (e) => {
       const p = this.pointers.get(e.pointerId);
       if (p) { p.x = e.clientX; p.y = e.clientY; }
+
+      // Трекаем мышь (только pointerType === 'mouse', не touch)
+      if (e.pointerType === 'mouse') {
+        this.mouseScreenX = e.clientX;
+        this.mouseScreenY = e.clientY;
+        this.mouseEverMoved = true;
+      }
     });
     const end = (e) => this.pointers.delete(e.pointerId);
     window.addEventListener('pointerup', end);
@@ -282,6 +553,13 @@ class InputManager {
     return null;
   }
 
+  _findRightPointer() {
+    for (const p of this.pointers.values()) {
+      if (p.startX >= window.innerWidth / 2) return p;
+    }
+    return null;
+  }
+
   getJoystick() {
     const pointer = this._findLeftPointer();
     if (!pointer) return null;
@@ -299,39 +577,7 @@ class InputManager {
     const knobOffsetY = len > 0 ? dy / len * clampedLen : 0;
 
     const active = len > maxR * CONFIG.joystickDeadzone;
-
-    return {
-      baseX: base.x,
-      baseY: base.y,
-      knobX: base.x + knobOffsetX,
-      knobY: base.y + knobOffsetY,
-      vectorX: active ? dx / len : 0,
-      vectorY: active ? dy / len : 0,
-      magnitude: active ? Math.min(1, len / maxR) : 0,
-    };
-  }
-
-  getMoveVector() {
-    const joy = this.getJoystick();
-    if (joy && joy.magnitude > 0) {
-      return { x: joy.vectorX, y: joy.vectorY, magnitude: joy.magnitude };
-    }
-
-    let dx = 0, dy = 0;
-...[пропущено 208 строк]...
-  }
-
-  render() {
-    const ctx = this.screen.ctx;
-    const viewW = CONFIG.baseWidth;
-    const viewH = CONFIG.baseHeight;
-    const camX = Math.round(this.camera.x);
-    const camY = Math.round(this.camera.y);
-
-    ctx.fillStyle = '#0d0d12';
-    ctx.fillRect(0, 0, viewW, viewH);
-
-    ctx.save();
+...[пропущено 307 строк]...
     ctx.translate(-camX, -camY);
     this.renderArena(ctx, camX, camY, viewW, viewH);
     this.player.render(ctx);
@@ -424,9 +670,22 @@ class InputManager {
   }
 
   renderJoystick(ctx) {
-    const joy = this.input.getJoystick();
-    if (!joy) return;
+    // Левый — движение (жёлтый)
+    const moveJoy = this.input.getJoystick();
+    if (moveJoy) {
+      this._drawJoystick(ctx, moveJoy,
+        'rgba(232, 180, 74, 0.6)', '#e8b44a');
+    }
 
+    // Правый — прицел (синий)
+    const aimJoy = this.input.getAimJoystick();
+    if (aimJoy) {
+      this._drawJoystick(ctx, aimJoy,
+        'rgba(74, 157, 232, 0.6)', '#4a9de8');
+    }
+  }
+
+  _drawJoystick(ctx, joy, fillColor, strokeColor) {
     ctx.beginPath();
     ctx.arc(joy.baseX, joy.baseY, CONFIG.joystickRadius, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
@@ -437,9 +696,9 @@ class InputManager {
 
     ctx.beginPath();
     ctx.arc(joy.knobX, joy.knobY, CONFIG.joystickKnobRadius, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(232, 180, 74, 0.6)';
+    ctx.fillStyle = fillColor;
     ctx.fill();
-    ctx.strokeStyle = '#e8b44a';
+    ctx.strokeStyle = strokeColor;
     ctx.lineWidth = 2;
     ctx.stroke();
   }
@@ -882,9 +1141,9 @@ html, body {
 
 ## 4. Метаданные
 
-- Файлов кода: **4**
+- Файлов кода: **8**
 - Всего описаний проекта: **1**
-- Включено кода: **30.6KB**
+- Включено кода: **39.9KB**
 
 ---
 
