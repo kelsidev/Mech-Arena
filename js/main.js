@@ -57,7 +57,7 @@ const CANNON_OFFSETS = [
 const WEAPONS = {
   machineGun: {
     name: 'Machine Gun',
-    fireRate: 10,          // выстрелов/сек
+    fireRate: 10,          // выстрелов/сек  ← скорострельность
     damage: 5,
     bulletSpeed: 420,
     spread: 0.06,          // радиан (~3.4°)
@@ -66,6 +66,8 @@ const WEAPONS = {
     bulletSize: 3,
     color: '#ffdd55',
     muzzleOffset: CONFIG.weaponMuzzleOffset,
+    magazineSize: 30,      // патронов в магазине
+    reloadTime: 1.5,       // секунд на перезарядку
   },
 };
 
@@ -127,19 +129,53 @@ class Weapon {
     this.color = config.color || '#ffdd55';
     this.muzzleOffset = config.muzzleOffset || 8;
 
+    // --- Перезарядка / магазин ---
+    this.magazineSize = config.magazineSize || 30;
+    this.reloadTime = config.reloadTime || 1.5;
+    this.ammo = this.magazineSize;   // текущие патроны в магазине
+    this.reloading = false;
+    this.reloadTimer = 0;            // остаток времени перезарядки, сек
+
     this.cooldown = 0;
   }
 
   update(dt) {
     if (this.cooldown > 0) this.cooldown = Math.max(0, this.cooldown - dt);
+
+    if (this.reloading) {
+      this.reloadTimer -= dt;
+      if (this.reloadTimer <= 0) {
+        this.reloadTimer = 0;
+        this.reloading = false;
+        this.ammo = this.magazineSize;
+      }
+    }
   }
 
   canFire() {
-    return this.cooldown <= 0;
+    return this.cooldown <= 0 && !this.reloading && this.ammo > 0;
+  }
+
+  // Прогресс перезарядки 0..1 (для прогресс-бара)
+  getReloadProgress() {
+    if (!this.reloading) return 0;
+    return 1 - this.reloadTimer / this.reloadTime;
+  }
+
+  // Запуск перезарядки. Возвращает true, если она действительно началась.
+  startReload() {
+    if (this.reloading) return false;
+    if (this.ammo >= this.magazineSize) return false;
+    this.reloading = true;
+    this.reloadTimer = this.reloadTime;
+    return true;
   }
 
   reset() {
     this.cooldown = 0;
+    this.reloading = false;
+    this.reloadTimer = 0;
+    this.ammo = this.magazineSize;
   }
 
   // Возвращает true, если выстрел произведён
@@ -147,6 +183,7 @@ class Weapon {
     if (!this.canFire()) return false;
 
     this.cooldown = 1 / this.fireRate;
+    this.ammo--;
 
     const mx = x + Math.cos(angle) * this.muzzleOffset;
     const my = y + Math.sin(angle) * this.muzzleOffset;
@@ -163,6 +200,11 @@ class Weapon {
         this.bulletSize,
         this.color
       ));
+    }
+
+    // Авто-перезарядка при опустошении магазина
+    if (this.ammo <= 0) {
+      this.startReload();
     }
 
     return true;
@@ -385,16 +427,12 @@ class InputManager {
     return this.screen.clientToBase(this.mouseScreenX, this.mouseScreenY);
   }
 
-  // Условие «стрелять» (см. Game._updateShooting)
   isFiring() {
-    // Мобильный: авто-огонь при активном правом джойстике
     const aimJoy = this.getAimJoystick();
     if (aimJoy && aimJoy.magnitude > 0) return true;
 
-    // Десктоп: ЛКМ с прицелом мышью
     if (this.hasMouseAim() && this.mouseLeftDown) return true;
 
-    // Универсально: пробел — огонь в текущем направлении
     if (this.keys.has('Space')) return true;
 
     return false;
@@ -541,11 +579,10 @@ class Enemy {
     this.attackCooldown = 0;
     this.attackCooldownDuration = 0.5;
 
-    // Состояние движения (для анимации «походки»)
+    // Состояние движения
     this.moving = false;
     this.bobPhase = 0;
 
-    // По умолчанию смотрит влево — как раз в сторону игрока при спавне справа
     this.angle = Math.PI;
     this.facing8 = 4;
   }
@@ -586,34 +623,29 @@ class Enemy {
 
     this.moving = false;
 
-    // --- Погоня за игроком ---
     if (player && !player.isDead) {
       const dx = player.x - this.x;
       const dy = player.y - this.y;
       const dist = Math.hypot(dx, dy);
 
       if (dist > 0.001) {
-        // Всегда смотрим в сторону игрока
         this.angle = Math.atan2(dy, dx);
         this.facing8 = ((Math.round(this.angle / (Math.PI / 4)) % 8) + 8) % 8;
 
         const contactDist = (this.size + player.size) / 2;
 
         if (dist > contactDist) {
-          // Шагаем к игроку, но не залезаем на него
           const step = Math.min(this.speed * dt, dist - contactDist);
           this.x += (dx / dist) * step;
           this.y += (dy / dist) * step;
           this.moving = true;
         } else if (this.attackCooldown <= 0) {
-          // Контакт — наносим урон с кулдауном
           player.takeDamage(this.contactDamage);
           this.attackCooldown = this.attackCooldownDuration;
         }
       }
     }
 
-    // Анимация «походки»
     if (this.moving) {
       this.bobPhase += dt * 12;
     } else {
@@ -630,24 +662,20 @@ class Enemy {
     const baseY = Math.round(this.y);
     const half = this.size / 2;
 
-    // Тень (не «подпрыгивает»)
     ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
     ctx.fillRect(x - half + 2, baseY - half + 2, this.size, this.size);
 
-    // Тело (с лёгким покачиванием при движении)
     const bob = this.moving ? Math.round(Math.sin(this.bobPhase) * 1) : 0;
     const y = baseY + bob;
 
     const flashed = this.hitFlash > 0;
 
-    // Корпус (вспышка — белая, чтобы было заметно на красном)
     ctx.fillStyle = flashed ? '#ffcccc' : '#4a2d2d';
     ctx.fillRect(x - half, y - half, this.size, this.size);
 
     ctx.fillStyle = flashed ? '#ffffff' : '#5c3a3a';
     ctx.fillRect(x - half + 1, y - half + 1, this.size - 2, this.size - 2);
 
-    // «Глаз»/дуло
     const c = CANNON_OFFSETS[this.facing8];
     ctx.fillStyle = '#8c2d2d';
     ctx.fillRect(x + c.x - 2, y + c.y - 2, 4, 4);
@@ -655,29 +683,25 @@ class Enemy {
     ctx.fillStyle = '#ffb0b0';
     ctx.fillRect(x + c.x - 1, y + c.y - 1, 2, 2);
 
-    // Полоска здоровья
     this._renderHealthBar(ctx, x, y - half - 5);
   }
 
   _renderHealthBar(ctx, x, y) {
     const barW = 14;
     const barH = 3;
-    const barX = x - barW / 2;   // x — целое, barW/2 = 7 → barX целое
+    const barX = x - barW / 2;
     const barY = y;
 
     const ratio = this.maxHp > 0
       ? Math.max(0, Math.min(1, this.hp / this.maxHp))
       : 0;
 
-    // Тёмная подложка
     ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
     ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
 
-    // Пустая часть
     ctx.fillStyle = '#3a1414';
     ctx.fillRect(barX, barY, barW, barH);
 
-    // Заполнение
     let fillColor;
     if (ratio > 0.5)      fillColor = '#d24a4a';
     else if (ratio > 0.25) fillColor = '#e8b44a';
@@ -688,7 +712,6 @@ class Enemy {
       ctx.fillStyle = fillColor;
       ctx.fillRect(barX, barY, fillW, barH);
 
-      // Блик по верхней кромке
       ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
       ctx.fillRect(barX, barY, fillW, 1);
     }
@@ -718,7 +741,6 @@ class Game {
 
     // Противники
     this.enemies = [];
-    // Тестовый спавн одного противника справа от игрока
     this.enemies.push(new Enemy(this.player.x + 100, this.player.y));
 
     this.deathTimer = 0;
@@ -741,7 +763,14 @@ class Game {
     if (this.input.wasPressed('KeyH')) this.player.takeDamage(10);
     if (this.input.wasPressed('KeyJ')) this.player.heal(10);
     if (this.input.wasPressed('KeyK')) this.player.takeDamage(this.player.maxHp);
-    if (this.input.wasPressed('KeyR')) this.respawn();
+    if (this.input.wasPressed('KeyP')) this.respawn();   // debug-reset перенесён на P
+
+    // --- Ручная перезарядка (R или E) ---
+    if (this.input.wasPressed('KeyR') || this.input.wasPressed('KeyE')) {
+      if (!this.player.isDead) {
+        this.weapon.startReload();
+      }
+    }
 
     // --- Смерть / респавн ---
     if (this.player.isDead) {
@@ -753,7 +782,7 @@ class Game {
       this.deathTimer = 0;
     }
 
-    // --- Оружие: тик кулдауна ---
+    // --- Оружие: тик кулдауна + тик перезарядки ---
     this.weapon.update(dt);
 
     // --- Прицел ---
@@ -766,7 +795,6 @@ class Game {
     this._updateEnemies(dt);
 
     // --- Разрешение перекрытия игрока с противниками ---
-    // (после движения врагов, чтобы игрок не «проваливался» в них)
     this._resolvePlayerEnemyOverlap();
 
     // --- Стрельба ---
@@ -811,6 +839,12 @@ class Game {
 
   _updateShooting() {
     if (this.player.isDead) return;
+
+    // Страховка: если магазин пуст, а перезарядка не идёт — запустить её.
+    if (this.weapon.ammo <= 0 && !this.weapon.reloading) {
+      this.weapon.startReload();
+    }
+
     if (!this.input.isFiring()) return;
 
     const fired = this.weapon.fire(
@@ -824,12 +858,10 @@ class Game {
   }
 
   _updateEnemies(dt) {
-    // 1. Обновление: ИИ + движение к игроку + контактный урон
     for (const e of this.enemies) {
       e.update(dt, this.world, this.player);
     }
 
-    // 2. Раздвигаем перекрывающихся врагов, чтобы не слипались
     for (let i = 0; i < this.enemies.length; i++) {
       const a = this.enemies[i];
       if (a.isDead) continue;
@@ -856,20 +888,15 @@ class Game {
       }
     }
 
-    // 3. После раздвижения — снова клэмпим к арене
     for (const e of this.enemies) {
       e.clampToWorld(this.world);
     }
 
-    // 4. Удаляем мёртвых
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       if (this.enemies[i].isDead) this.enemies.splice(i, 1);
     }
   }
 
-  // Выталкивает игрока из перекрытия с противниками.
-  // Нужно, потому что игрок не имеет собственной коллизии с врагами,
-  // а враг останавливается на contactDist, но игрок может двигаться навстречу.
   _resolvePlayerEnemyOverlap() {
     if (this.player.isDead) return;
 
@@ -890,7 +917,6 @@ class Game {
       }
     }
 
-    // Если игрока вытолкнуло в стену — клэмпим обратно
     const half = this.player.size / 2;
     this.player.x = clamp(
       this.player.x,
@@ -913,7 +939,6 @@ class Game {
         continue;
       }
 
-      // Пули игрока проверяем на попадание по противникам
       if (b.owner === 'player') {
         for (const e of this.enemies) {
           if (e.isDead) continue;
@@ -964,6 +989,7 @@ class Game {
 
     this.renderHUD(ctx);
     this.renderHealthBar(ctx);
+    this.renderWeaponBar(ctx);
     this.renderJoystick(ctx);
     if (this.player.isDead) this.renderDeathOverlay(ctx);
   }
@@ -1029,10 +1055,8 @@ class Game {
     const mx = this.player.x + Math.cos(angle) * dist;
     const my = this.player.y + Math.sin(angle) * dist;
 
-    // Внешнее свечение
     ctx.fillStyle = 'rgba(255, 221, 85, 0.55)';
     ctx.fillRect(mx - 4, my - 4, 8, 8);
-    // Ядро
     ctx.fillStyle = '#fff6d0';
     ctx.fillRect(mx - 2, my - 2, 4, 4);
   }
@@ -1071,6 +1095,55 @@ class Game {
     ctx.fillText(`${Math.max(0, Math.round(hp))}/${maxHp}`, barX + 2, barY + 1);
   }
 
+  // ============================================================
+  //  HUD ОРУЖИЯ: название, патроны, скорострельность, перезарядка
+  // ============================================================
+  renderWeaponBar(ctx) {
+    const barX = 6;
+    const barY = 56;
+    const barW = 120;
+    const barH = 22;
+
+    const w = this.weapon;
+
+    // Фон
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+    ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
+
+    ctx.font = '8px monospace';
+    ctx.textBaseline = 'top';
+
+    // --- Строка 1: название слева, патроны (или RELOAD) справа ---
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#cfd3dc';
+    ctx.fillText(w.name, barX + 3, barY + 3);
+
+    ctx.textAlign = 'right';
+    if (w.reloading) {
+      ctx.fillStyle = '#e8b44a';
+      ctx.fillText('RELOADING', barX + barW - 3, barY + 3);
+    } else {
+      const low = w.ammo <= w.magazineSize * 0.25;
+      ctx.fillStyle = w.ammo === 0 ? '#d24a4a'
+                    : low         ? '#e8b44a'
+                    :               '#cfd3dc';
+      ctx.fillText(`${w.ammo}/${w.magazineSize}`, barX + barW - 3, barY + 3);
+    }
+    ctx.textAlign = 'left';
+
+    // --- Строка 2: либо прогресс перезарядки, либо скорострельность ---
+    if (w.reloading) {
+      const prog = w.getReloadProgress();
+      ctx.fillStyle = '#3a1a1a';
+      ctx.fillRect(barX + 2, barY + 13, barW - 4, 4);
+      ctx.fillStyle = '#e8b44a';
+      ctx.fillRect(barX + 2, barY + 13, Math.round((barW - 4) * prog), 4);
+    } else {
+      ctx.fillStyle = '#8a90a0';
+      ctx.fillText(`RATE ${w.fireRate}/s`, barX + 3, barY + 13);
+    }
+  }
+
   renderJoystick(ctx) {
     const moveJoy = this.input.getJoystick();
     if (moveJoy) {
@@ -1105,7 +1178,7 @@ class Game {
 
   renderHUD(ctx) {
     ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-    ctx.fillRect(0, 0, 168, 36);
+    ctx.fillRect(0, 0, 180, 36);
 
     ctx.fillStyle = '#cfd3dc';
     ctx.font = '8px monospace';
@@ -1113,7 +1186,7 @@ class Game {
 
     ctx.fillText(`POS ${Math.round(this.player.x)},${Math.round(this.player.y)}`, 6, 6);
     ctx.fillText(`CAM ${Math.round(this.camera.x)},${Math.round(this.camera.y)}`, 6, 16);
-    ctx.fillText(`H=dmg J=heal K=kill R=reset`, 6, 26);
+    ctx.fillText(`H=dmg J=heal K=kill P=reset R=reload`, 6, 26);
   }
 
   renderDeathOverlay(ctx) {

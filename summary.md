@@ -1,6 +1,6 @@
 # Сводка проекта `Mech Arena`
 
-_Сгенерировано: 2026-12-30 14:49_
+_Сгенерировано: 2026-12-30 15:12_
 _Путь: `D:\Новая папка\gamedev\Mech Arena`_
 
 ## 1. Описание проекта
@@ -80,7 +80,7 @@ Mech Arena/
 │   ├── core-plugins.json  (666.0B)
 │   └── workspace.json  (5.3KB)
 ├── js/
-│   └── main.js  (31.1KB)
+│   └── main.js  (33.9KB)
 ├── .gitattributes  (66.0B)
 ├── .gitignore  (26.0B)
 ├── index.html  (1.0KB)
@@ -375,7 +375,7 @@ Mech Arena/
 </html>
 ```
 
-### `js/main.js`  (31.1KB)
+### `js/main.js`  (33.9KB)
 ```
 'use strict';
 
@@ -577,7 +577,7 @@ class ScreenManager {
     return window.innerHeight > window.innerWidth * CONFIG.portraitRatio;
   }
 
-...[пропущено 698 строк]...
+...[пропущено 777 строк]...
     const startRow = Math.max(0, Math.floor(camY / ts));
     const endRow   = Math.min(rows, Math.ceil((camY + viewH) / ts));
 
@@ -1143,7 +1143,7 @@ html, body {
 
 - Файлов кода: **8**
 - Всего описаний проекта: **1**
-- Включено кода: **49.7KB**
+- Включено кода: **52.5KB**
 
 ---
 
