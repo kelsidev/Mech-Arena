@@ -17,6 +17,7 @@ All eligible source files are copied byte-for-byte into a separate snapshot.
 import argparse
 import hashlib
 import os
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -172,91 +173,257 @@ def make_source_snapshot(root: Path, files: list[Path], destination: Path) -> tu
     return copied, total_bytes
 
 
+
+
+# Static module overview. This is intentionally heuristic, not a full parser.
+FILE_HINTS = {
+    'main': 'Точка входа: запускает приложение и связывает основные компоненты.',
+    'index': 'Входной или индексный файл; вероятно, подключает основные части проекта.',
+    'game': 'Игровая логика или управление игровым процессом.',
+    'loop': 'Игровой цикл или повторяющееся обновление приложения.',
+    'input': 'Обработка пользовательского ввода и управляющих действий.',
+    'state': 'Хранение или управление состоянием приложения.',
+    'player': 'Логика, состояние или поведение игрока.',
+    'enemy': 'Логика, состояние или поведение противников.',
+    'projectile': 'Логика снарядов, их движения и взаимодействий.',
+    'bullet': 'Логика пуль или других боевых снарядов.',
+    'weapon': 'Оружие, его параметры и поведение.',
+    'combat': 'Боевые взаимодействия, атаки и нанесение урона.',
+    'damage': 'Расчёт или применение урона.',
+    'collision': 'Обнаружение и обработка столкновений.',
+    'physics': 'Физические расчёты и движение объектов.',
+    'spawn': 'Создание и размещение игровых объектов.',
+    'spawning': 'Создание и размещение игровых объектов.',
+    'render': 'Отрисовка сцены или графических объектов.',
+    'renderer': 'Отрисовка сцены или графических объектов.',
+    'draw': 'Отрисовка графики.',
+    'particle': 'Система частиц и визуальных эффектов.',
+    'particles': 'Система частиц и визуальных эффектов.',
+    'effect': 'Визуальные или игровые эффекты.',
+    'effects': 'Визуальные или игровые эффекты.',
+    'audio': 'Звуковое сопровождение и управление аудио.',
+    'sound': 'Воспроизведение и управление звуками.',
+    'music': 'Музыкальное сопровождение.',
+    'menu': 'Меню и навигация по интерфейсу.',
+    'hud': 'Игровой интерфейс поверх игрового поля (HUD).',
+    'ui': 'Пользовательский интерфейс.',
+    'button': 'Кнопки и обработка действий интерфейса.',
+    'level': 'Данные или логика игрового уровня.',
+    'map': 'Карта, игровое пространство или его генерация.',
+    'world': 'Игровой мир и его окружение.',
+    'camera': 'Положение, движение или параметры камеры.',
+    'save': 'Сохранение данных.',
+    'storage': 'Хранение и загрузка данных.',
+    'config': 'Настройки и конфигурация проекта.',
+    'settings': 'Настройки приложения или игры.',
+    'upgrade': 'Улучшения и изменение характеристик.',
+    'progression': 'Прогресс игрока или развитие игрового процесса.',
+    'shop': 'Магазин и связанные с ним покупки/обмен.',
+    'math': 'Математические вспомогательные функции.',
+    'utils': 'Общие вспомогательные функции.',
+    'helpers': 'Вспомогательные функции общего назначения.',
+    'constants': 'Общие константы проекта.',
+    'types': 'Объявления типов и структур данных.',
+}
+
+
+def leading_comment(source: str, suffix: str) -> str | None:
+    text = source.lstrip('\ufeff \t\r\n')
+    block = ''
+    if text.startswith(('/**', '/*')) and '*/' in text:
+        block = text[:text.find('*/') + 2]
+    elif text.startswith('//'):
+        rows = []
+        for row in text.splitlines():
+            if row.lstrip().startswith('//'):
+                rows.append(row)
+            elif row.strip():
+                break
+        block = '\n'.join(rows)
+    elif suffix in {'.py', '.sh', '.rb', '.yaml', '.yml', '.toml'} and text.startswith('#'):
+        rows = []
+        for row in text.splitlines():
+            if row.lstrip().startswith('#'):
+                rows.append(row)
+            elif row.strip():
+                break
+        block = '\n'.join(rows)
+    if not block:
+        return None
+    block = re.sub(r'^\s*/\*+|\*/\s*$', '', block, flags=re.S)
+    block = re.sub(r'^\s*//\s?', '', block, flags=re.M)
+    block = re.sub(r'^\s*#\s?', '', block, flags=re.M)
+    block = re.sub(r'^\s*\*\s?', '', block, flags=re.M)
+    block = ' '.join(x.strip() for x in block.splitlines() if x.strip())
+    return block[:400] or None
+
+
+def static_imports(source: str, suffix: str) -> list[str]:
+    patterns = []
+    if suffix in {'.js', '.jsx', '.ts', '.tsx'}:
+        patterns = [
+            r"(?m)^\s*import\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?['\"]([^'\"]+)['\"]",
+            r"(?m)^\s*export\s+[\s\S]*?\s+from\s+['\"]([^'\"]+)['\"]",
+            r"\b(?:import|require)\s*\(\s*['\"]([^'\"]+)['\"]\s*\)",
+        ]
+    elif suffix == '.py':
+        patterns = [r"(?m)^\s*from\s+([.\w]+)\s+import\b", r"(?m)^\s*import\s+([.\w]+)"]
+    elif suffix in {'.java', '.kt'}:
+        patterns = [r"(?m)^\s*import\s+([\w.*]+)"]
+    elif suffix == '.cs':
+        patterns = [r"(?m)^\s*using\s+([\w.]+)\s*;"]
+    elif suffix == '.gd':
+        patterns = [r"(?m)^\s*(?:preload|load)\s*\(\s*['\"]([^'\"]+)['\"]"]
+    found = []
+    for pattern in patterns:
+        for match in re.finditer(pattern, source):
+            value = match.group(1)
+            if value not in found:
+                found.append(value)
+    return found[:30]
+
+
+def static_symbols(source: str, suffix: str) -> list[str]:
+    patterns = []
+    if suffix in {'.js', '.jsx', '.ts', '.tsx'}:
+        patterns = [r'(?m)^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s+(\w+)',
+                    r'(?m)^\s*(?:export\s+)?(?:default\s+)?class\s+(\w+)',
+                    r'(?m)^\s*export\s+(?:const|let|var)\s+(\w+)']
+    elif suffix == '.py':
+        patterns = [r'(?m)^\s*(?:async\s+)?def\s+(\w+)', r'(?m)^\s*class\s+(\w+)']
+    elif suffix == '.gd':
+        patterns = [r'(?m)^\s*func\s+(\w+)', r'(?m)^\s*class_name\s+(\w+)']
+    elif suffix in {'.java', '.kt', '.cs'}:
+        patterns = [r'(?m)^\s*(?:public\s+|private\s+|protected\s+)?(?:static\s+)?class\s+(\w+)',
+                    r'(?m)^\s*(?:public|protected)\s+(?:static\s+)?[\w<>?\[\]]+\s+(\w+)\s*\(']
+    names = []
+    for pattern in patterns:
+        for match in re.finditer(pattern, source):
+            if match.group(1) not in names:
+                names.append(match.group(1))
+    return names[:18]
+
+
+def describe_file(path: Path, source: str, symbols: list[str]) -> tuple[str, str]:
+    comment = leading_comment(source, path.suffix.lower())
+    if comment:
+        return comment, 'комментарий в начале файла'
+    stem = path.stem.lower().replace('-', '_')
+    parts = set(re.split(r'[/_.-]+', path.as_posix().lower()))
+    for key in sorted(FILE_HINTS, key=len, reverse=True):
+        if stem == key or key in parts or stem.startswith(key + '_') or stem.endswith('_' + key):
+            return FILE_HINTS[key], 'эвристика по имени и расположению'
+    if symbols:
+        return 'Содержит объявления: ' + ', '.join(symbols[:5]) + '.', 'названия объявлений в коде'
+    if path.suffix.lower() in {'.json', '.yaml', '.yml', '.toml'}:
+        return 'Файл структурированных данных или настроек.', 'тип файла'
+    return 'Назначение автоматически не определено; требуется просмотр содержимого.', 'недостаточно признаков'
+
+
+def resolve_local_imports(path: Path, imports: list[str], root: Path, known: set[str]) -> list[str]:
+    result = []
+    for value in imports:
+        if not value.startswith('.'):
+            continue
+        candidate = path.parent / value
+        options = [candidate]
+        if not candidate.suffix:
+            options += [candidate.with_suffix(ext) for ext in ('.js', '.jsx', '.ts', '.tsx', '.json', '.css')]
+            options += [candidate / ('index' + ext) for ext in ('.js', '.jsx', '.ts', '.tsx')]
+        for option in options:
+            try:
+                rel = option.resolve().relative_to(root).as_posix()
+            except (ValueError, OSError):
+                continue
+            if rel in known:
+                result.append(rel)
+                break
+    return result
+
+
 def build_summary(root: Path, files: list[Path], descriptions: list[Path],
                   source_dir: Path | None, copied_count: int | None,
                   copied_bytes: int | None, max_depth: int) -> str:
-    lines: list[str] = []
-    lines += [
-        f"# Контекст проекта `{root.name}`",
-        "",
-        f"_Сгенерировано: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}_",
-        f"_Корневая папка: `{root}`_",
-        "",
-        "> Этот документ описывает проект и перечисляет исходники. Он не заменяет исходный код.",
-        "",
-        "## 1. Документация проекта",
-        "",
-    ]
+    known = {p.relative_to(root).as_posix() for p in files}
+    analyses = []
+    for path in files:
+        source = read_text(path)
+        rel = path.relative_to(root).as_posix()
+        if source is None:
+            analyses.append((rel, 'Не удалось прочитать файл как текст.', 'ошибка чтения', '—', '—', [], [], []))
+            continue
+        imports = static_imports(source, path.suffix.lower())
+        symbols = static_symbols(source, path.suffix.lower())
+        description, evidence = describe_file(path, source, symbols)
+        local = resolve_local_imports(path, imports, root, known)
+        try:
+            size = human_size(path.stat().st_size)
+        except OSError:
+            size = 'недоступен'
+        analyses.append((rel, description, evidence, size, len(source.splitlines()), symbols, imports, local))
 
+    lines = [f"# Контекст проекта `{root.name}`", "",
+             f"_Сгенерировано: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}_",
+             f"_Корневая папка: `{root}`_", "",
+             "> Описания файлов приблизительные и предназначены для предварительного выбора модулей. Это не замена чтению исходного кода.", "",
+             "## 1. Документация проекта", ""]
     if descriptions:
-        lines.append("Найдены следующие файлы документации. Их содержимое намеренно не дублируется "
-                     "в этой сводке: прикладывай нужные документы отдельно, если задача зависит от них.")
-        lines.append("")
+        lines += ["Содержимое документов не дублируется. Прикладывай нужную документацию отдельно, если задача зависит от неё:", ""]
         for path in descriptions:
+            content = read_text(path)
+            count = len(content.splitlines()) if content is not None else 'не удалось прочитать'
             try:
-                size = path.stat().st_size
-                rel = path.relative_to(root).as_posix()
-                content = read_text(path)
-                line_count = len(content.splitlines()) if content is not None else "не удалось прочитать"
-                lines.append(f"- `{rel}` — {human_size(size)}, строк: {line_count}")
+                size = human_size(path.stat().st_size)
             except OSError:
-                lines.append(f"- `{path.relative_to(root).as_posix()}` — метаданные недоступны")
+                size = 'недоступен'
+            lines.append(f"- `{path.relative_to(root).as_posix()}` — {size}, строк: {count}")
     else:
         lines.append("Файлы описания проекта не найдены.")
 
-    lines += [
-        "",
-        "## 2. Структура проекта",
-        "",
-        "```text",
-        f"{root.name}/",
-        *build_tree(root, max_depth),
-        "```",
-        "",
-        "## 3. Реестр исходных файлов",
-        "",
-        f"Всего найдено файлов с поддерживаемыми расширениями: **{len(files)}**.",
-        "",
-        "| Файл | Размер | Строк | SHA-256 (первые 12 символов) |",
-        "|---|---:|---:|---|",
-    ]
+    lines += ["", "## 2. Структура проекта", "", "```text", f"{root.name}/",
+              *build_tree(root, max_depth), "```", "",
+              "## 3. Карта модулей и назначение файлов", "",
+              "Описание берётся из комментария в начале файла, если он есть; иначе используется эвристика по имени, пути и объявлениям.", ""]
+    for rel, description, evidence, size, count, symbols, imports, local in analyses:
+        lines += [f"### `{rel}`", f"- **Назначение:** {description}",
+                  f"- **Основание:** {evidence}", f"- **Размер:** {size}; строк: {count}"]
+        if symbols:
+            lines.append("- **Обнаруженные функции/классы:** " + ", ".join(f"`{x}`" for x in symbols))
+        if local:
+            lines.append("- **Локальные зависимости:** " + ", ".join(f"`{x}`" for x in local))
+        elif imports:
+            lines.append("- **Импорты:** " + ", ".join(f"`{x}`" for x in imports[:12]))
+        lines.append("")
 
+    lines += ["## 4. Реестр исходников", "", f"Всего файлов: **{len(files)}**.", "",
+              "| Файл | Размер | Строк | SHA-256 (первые 12 символов) |",
+              "|---|---:|---:|---|"]
     for path in files:
-        relative = path.relative_to(root).as_posix()
+        rel = path.relative_to(root).as_posix()
         try:
-            size = path.stat().st_size
             content = read_text(path)
-            count = str(len(content.splitlines())) if content is not None else "не текст"
-            digest = sha256_file(path)[:12]
-            lines.append(f"| `{relative}` | {human_size(size)} | {count} | `{digest}` |")
+            count = len(content.splitlines()) if content is not None else 'не текст'
+            lines.append(f"| `{rel}` | {human_size(path.stat().st_size)} | {count} | `{sha256_file(path)[:12]}` |")
         except OSError:
-            lines.append(f"| `{relative}` | недоступен | — | — |")
+            lines.append(f"| `{rel}` | недоступен | — | — |")
 
-    lines += ["", "## 4. Снимок исходников", ""]
+    lines += ["", "## 5. Снимок исходников", ""]
     if source_dir is not None and copied_count is not None:
-        lines += [
-            f"- Папка со снимком: `{source_dir}`",
-            f"- Успешно скопировано файлов: **{copied_count} из {len(files)}**",
-            f"- Общий размер снимка: **{human_size(copied_bytes or 0)}**",
-            "- Файлы скопированы без обрезания и изменения содержимого.",
-        ]
+        lines += [f"- Папка со снимком: `{source_dir}`",
+                  f"- Успешно скопировано файлов: **{copied_count} из {len(files)}**",
+                  f"- Общий размер снимка: **{human_size(copied_bytes or 0)}**",
+                  "- Исходники копируются без программного обрезания."]
         if copied_count != len(files):
             lines.append("- **ВНИМАНИЕ:** часть файлов не удалось скопировать; смотри сообщения скрипта.")
     else:
-        lines.append("Снимок исходников отключён. Передавай исходные файлы отдельно.")
-
-    lines += [
-        "",
-        "## 5. Инструкция для AI-ассистента",
-        "",
-        "- Не считай эту сводку полным исходным кодом.",
-        "- Перед изменением открывай актуальные исходные файлы из снимка или вложений.",
-        "- Не придумывай содержимое функций и файлов, которых нет в доступных материалах.",
-        "- Сохраняй существующую архитектуру и совместимость, если задача прямо не требует обратного.",
-        "- При исправлении проверяй связанные вызовы, состояния, события и зависимости.",
-        "- Если нужного файла или участка кода нет, сначала запроси его, а не реконструируй по догадкам.",
-        "",
-    ]
+        lines.append("Снимок исходников отключён.")
+    lines += ["", "## 6. Инструкция для AI-ассистента", "",
+              "- Используй карту модулей только для предварительного выбора файлов.",
+              "- Перед изменением обязательно читай актуальный исходный код выбранных файлов.",
+              "- Учитывай локальные зависимости; не ограничивайся файлом, название которого совпало с задачей.",
+              "- Не считай эвристические описания гарантированно точными.",
+              "- Не придумывай содержимое функций и файлов, которых нет в доступных материалах.",
+              "- Если нужный файл отсутствует, запроси его, а не реконструируй по догадкам.", ""]
     return "\n".join(lines)
 
 

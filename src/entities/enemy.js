@@ -2,13 +2,18 @@ import { CONFIG, CANNON_OFFSETS } from '../config/config.js';
 import { clamp, angle8 } from '../utils/math.js';
 
 export class Enemy {
-  constructor(x, y) {
+  /**
+   * @param {number} x
+   * @param {number} y
+   * @param {{maxHp?: number, speed?: number}} [opts]
+   */
+  constructor(x, y, opts = {}) {
     this.x = x;
     this.y = y;
     this.size = CONFIG.enemySize;
-    this.speed = CONFIG.enemySpeed;
+    this.speed = opts.speed ?? CONFIG.enemySpeed;
 
-    this.maxHp = CONFIG.enemyMaxHp;
+    this.maxHp = Math.round(opts.maxHp ?? CONFIG.enemyMaxHp);
     this.hp = this.maxHp;
     this.hitFlash = 0;
 

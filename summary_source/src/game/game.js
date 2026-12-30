@@ -3,11 +3,11 @@ import { WEAPONS } from '../config/weapons.js';
 import { clamp } from '../utils/math.js';
 import { getWeaponSlotRect } from '../utils/ui-layout.js';
 import { Player } from '../entities/player.js';
-import { Enemy } from '../entities/enemy.js';
 import { Weapon } from '../entities/weapon.js';
 import { EffectsManager } from '../fx/effects-manager.js';
 import { renderArena } from '../render/arena-renderer.js';
 import { HudRenderer } from '../render/hud-renderer.js';
+import { SpawnManager } from './spawn-manager.js';
 
 export class Game {
   constructor(screen, input, sound) {
@@ -38,8 +38,11 @@ export class Game {
     this.muzzleFlash = 0;
 
     this.enemies = [];
-    // [Stage 4] Спавн врагов переедет в WaveManager; пока оставляем 1 для отладки.
-    this.enemies.push(new Enemy(this.player.x + 100, this.player.y));
+    this.spawnManager = new SpawnManager({
+      onWaveStart:        (n) => this._onWaveStart(n),
+      onWaveComplete:     (n) => this._onWaveComplete(n),
+      onAllWavesComplete: ()  => this._onAllWavesComplete(),
+    });
 
     this.effects = new EffectsManager();
     this.hud = new HudRenderer(this);
@@ -134,6 +137,7 @@ export class Game {
     this.player.setAimAngle(this._computeAimAngle());
     this.player.update(dt, this.input, this.world);
 
+    this._updateSpawning(dt);
     this._updateEnemies(dt);
     this._resolvePlayerEnemyOverlap();
     this._updateShooting();
@@ -165,6 +169,29 @@ export class Game {
     this.input.endFrame();
   }
 
+  _updateSpawning(dt) {
+    const spawned = this.spawnManager.update(
+      dt, this.world, this.player, this.enemies, this.effects
+    );
+    for (const e of spawned) this.enemies.push(e);
+  }
+  
+  _onWaveStart(waveNum) {
+  console.log(`[Wave] Старт волны ${waveNum}/${this.spawnManager.totalWaves}`);
+  // TODO: HUD-баннер «Волна N» / звук.
+  }
+
+  _onWaveComplete(waveNum) {
+    if (waveNum >= this.spawnManager.totalWaves) return; // финальную обработает onAllWavesComplete
+    console.log(`[Wave] Волна ${waveNum} зачищена. Пауза перед следующей.`);
+    // TODO: открыть UI выбора улучшений (пауза game-loop на CONFIG.waveIntermission).
+  }
+
+  _onAllWavesComplete() {
+    console.log('[Wave] Все волны пройдены — победа!');
+    // TODO: показать экран победы.
+  }
+  
   _computeAimAngle() {
     const aimJoy = this.input.getAimJoystick();
     if (aimJoy && aimJoy.magnitude > 0) {
@@ -348,6 +375,9 @@ export class Game {
     for (const w of Object.values(this.weapons)) {
       w.reset();
     }
+    // Волну не сбрасываем — продолжаем с того же места.
+    // Таймер спавна внутри волны мягко перезапускаем (небольшая фора игроку).
+    this.spawnManager.softReset();
   }
 
   render() {
@@ -365,6 +395,7 @@ export class Game {
     ctx.save();
     ctx.translate(-camX, -camY);
     renderArena(ctx, camX, camY, viewW, viewH);
+    this.spawnManager.render(ctx);
     this.renderEnemies(ctx);
     this.player.render(ctx);
     this.renderBullets(ctx);
