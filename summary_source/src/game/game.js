@@ -8,6 +8,7 @@ import { EffectsManager } from '../fx/effects-manager.js';
 import { renderArena } from '../render/arena-renderer.js';
 import { HudRenderer } from '../render/hud-renderer.js';
 import { SpawnManager } from './spawn-manager.js';
+import { WaveManager } from './wave-manager.js';
 
 export class Game {
   constructor(screen, input, sound) {
@@ -38,10 +39,16 @@ export class Game {
     this.muzzleFlash = 0;
 
     this.enemies = [];
-    this.spawnManager = new SpawnManager({
-      onWaveStart:        (n) => this._onWaveStart(n),
-      onWaveComplete:     (n) => this._onWaveComplete(n),
-      onAllWavesComplete: ()  => this._onAllWavesComplete(),
+
+    // Низкоуровневый спавнер и высокоуровневый менеджер волн.
+    this.spawnManager = new SpawnManager();
+    this.waveManager = new WaveManager({
+      spawnManager: this.spawnManager,
+      onWaveStart:         (n, def) => this._onWaveStart(n, def),
+      onWaveComplete:      (n)      => this._onWaveComplete(n),
+      onAllWavesComplete:  ()       => this._onAllWavesComplete(),
+      onIntermissionStart: (next)   => this._onIntermissionStart(next),
+      onIntermissionEnd:   (next)   => this._onIntermissionEnd(next),
     });
 
     this.effects = new EffectsManager();
@@ -170,28 +177,44 @@ export class Game {
   }
 
   _updateSpawning(dt) {
-    const spawned = this.spawnManager.update(
+    const spawned = this.waveManager.update(
       dt, this.world, this.player, this.enemies, this.effects
     );
     for (const e of spawned) this.enemies.push(e);
   }
-  
-  _onWaveStart(waveNum) {
-  console.log(`[Wave] Старт волны ${waveNum}/${this.spawnManager.totalWaves}`);
-  // TODO: HUD-баннер «Волна N» / звук.
+
+  // --- Колбэки WaveManager ---
+
+  _onWaveStart(waveNum, def) {
+    const label = def?.label ? ` — ${def.label}` : '';
+    console.log(`[Wave] Старт волны ${waveNum}/${this.waveManager.totalWaves}${label}`);
+    // TODO: HUD-баннер «Волна N» / звук. Для боссовой волны — def.isBoss.
   }
 
   _onWaveComplete(waveNum) {
-    if (waveNum >= this.spawnManager.totalWaves) return; // финальную обработает onAllWavesComplete
-    console.log(`[Wave] Волна ${waveNum} зачищена. Пауза перед следующей.`);
-    // TODO: открыть UI выбора улучшений (пауза game-loop на CONFIG.waveIntermission).
+    console.log(`[Wave] Волна ${waveNum} зачищена.`);
+    // Волна зачищена. Что дальше — решают onIntermissionStart / onAllWavesComplete.
   }
 
   _onAllWavesComplete() {
     console.log('[Wave] Все волны пройдены — победа!');
     // TODO: показать экран победы.
   }
-  
+
+  _onIntermissionStart(nextWaveNum) {
+    console.log(`[Wave] Пауза перед волной ${nextWaveNum}. Открыть UI выбора улучшений.`);
+    // TODO: открыть UI выбора улучшений (3 случайных модификации).
+    //       По выбору — this.waveManager.endIntermission().
+    //       Либо ждать конца таймера (CONFIG.waveIntermission).
+  }
+
+  _onIntermissionEnd(nextWaveNum) {
+    console.log(`[Wave] Пауза окончена, старт волны ${nextWaveNum}.`);
+    // TODO: закрыть UI выбора улучшений, если он был открыт.
+  }
+
+  // --- Внутреннее ---
+
   _computeAimAngle() {
     const aimJoy = this.input.getAimJoystick();
     if (aimJoy && aimJoy.magnitude > 0) {
@@ -370,7 +393,6 @@ export class Game {
   /**
    * Полный перезапуск забега: волна → 0, враги/пули/эффекты очищены,
    * игрок в центре с полным HP, всё оружие с полным магазином.
-   * Вызывается при смерти игрока (по истечении respawnDelay) и по debug-клавише P.
    */
   restartRun() {
     // 1. Очистка мира.
@@ -396,8 +418,8 @@ export class Game {
     }
     this.currentWeaponKey = 'machineGun';
 
-    // 5. Волны — полный сброс (state = INITIAL_DELAY, waveNumber = 0, таймеры обнулены).
-    this.spawnManager.reset();
+    // 5. Волны — полный сброс (INITIAL_DELAY, waveNumber = 0, спавнер сброшен).
+    this.waveManager.reset();
   }
 
   /** Обратная совместимость: старое имя метода. */
@@ -420,7 +442,7 @@ export class Game {
     ctx.save();
     ctx.translate(-camX, -camY);
     renderArena(ctx, camX, camY, viewW, viewH);
-    this.spawnManager.render(ctx);
+    this.spawnManager.render(ctx);  // отладочные точки спавна
     this.renderEnemies(ctx);
     this.player.render(ctx);
     this.renderBullets(ctx);

@@ -2,80 +2,81 @@ import { CONFIG } from '../config/config.js';
 import { SPAWN_POINTS } from '../config/spawn-points.js';
 import { Enemy } from '../entities/enemy.js';
 
-export const SPAWN_STATE = {
-  INITIAL_DELAY: 'initial_delay', // пауза перед 1-й волной
-  SPAWNING:      'spawning',      // идёт выдача врагов текущей волны
-  ACTIVE:        'active',        // все враги волны заспавнены, ждём зачистки
-  INTERMISSION:  'intermission',  // пауза между волнами (окно под улучшение)
-  COMPLETE:      'complete',      // все волны пройдены
-};
-
 /**
- * SpawnManager — управляет волнами противников (10 волн по ТЗ).
+ * SpawnManager — низкоуровневый спавнер врагов.
  *
- * Волновой конечный автомат:
- *   INITIAL_DELAY -> SPAWNING -> ACTIVE -> INTERMISSION -> SPAWNING -> ... -> COMPLETE
+ * НЕ управляет волнами: за состав волн, прогрессию и переходы
+ * отвечает WaveManager (src/game/wave-manager.js).
  *
- * Ответственности:
- *   - состав волны (кол-во врагов, масштаб HP/скорости);
- *   - интервал между спавнами внутри волны;
- *   - выбор безопасной точки (не рядом с игроком и не поверх других врагов);
- *   - пауза между волнами (для будущего UI выбора улучшений);
- *   - опциональная отрисовка точек (CONFIG.showSpawnPoints).
+ * SpawnManager получает «спецификацию волны» (spec) и выдаёт врагов
+ * по одному с интервалом CONFIG.waveSpawnInterval, выбирая безопасную
+ * точку (не рядом с игроком и не поверх других врагов).
  *
  * Не мутирует массив enemies — возвращает массив созданных Enemy.
- * Вызывающая сторона (Game) сама кладёт их в свой массив.
  *
- * Колбэки (все опциональны):
- *   - onWaveStart(waveNumber)        — старт волны
- *   - onWaveComplete(waveNumber)     — волна зачищена
- *   - onAllWavesComplete()           — все волны пройдены
+ * Интерфейс:
+ *   - startWave(spec, waveNumber, totalWaves) — задать спеку текущей волны
+ *   - update(dt, world, player, enemies, effects) → Enemy[]
+ *   - isWaveSpawned — true, когда все враги волны уже выданы
+ *   - isSpawning    — true, пока есть кого спавнить
+ *   - enemiesRemaining — сколько ещё не выдано
+ *   - reset()       — сброс (например, перед новым забегом)
+ *   - softReset()   — мягкий сброс таймера спавна
+ *   - render(ctx)   — отладка: рисовать точки спавна
  */
 export class SpawnManager {
   /**
-   * @param {{points?: Array<{x:number,y:number}>,
-   *          onWaveStart?: (n:number)=>void,
-   *          onWaveComplete?: (n:number)=>void,
-   *          onAllWavesComplete?: ()=>void}} [options]
+   * @param {{points?: Array<{x:number,y:number}>}} [options]
    */
   constructor(options = {}) {
     this.points = options.points ?? SPAWN_POINTS;
-    this.onWaveStart = options.onWaveStart ?? null;
-    this.onWaveComplete = options.onWaveComplete ?? null;
-    this.onAllWavesComplete = options.onAllWavesComplete ?? null;
-
     this.enabled = true;
     this.reset();
   }
 
-  /** Полный сброс: волна 0, состояние INITIAL_DELAY. Для нового забега. */
+  /** Полный сброс: спека снята, счётчики обнулены. */
   reset() {
-    this.state = SPAWN_STATE.INITIAL_DELAY;
-    this.stateTimer = CONFIG.waveInitialDelay;
-    this.waveNumber = 0;                 // 0 — забег ещё не начат, 1..totalWaves — активная волна
-    this.totalWaves = CONFIG.wavesTotal;
+    this.activeSpec = null;
+    this.waveNumber = 0;     // совместимость со старым API
+    this.totalWaves = 0;     // совместимость со старым API
+    this.totalToSpawn = 0;
     this.enemiesToSpawn = 0;
     this.spawnTimer = 0;
-
-    this._waveJustCompleted = false;
-    this._allWavesJustCompleted = false;
   }
 
-  /** Мягкий сброс таймера спавна внутри волны (для респавна игрока). */
+  /** Мягкий сброс таймера спавна (например, после респавна игрока). */
   softReset() {
-    if (this.state === SPAWN_STATE.SPAWNING) {
+    if (this.isSpawning) {
       this.spawnTimer = CONFIG.waveSpawnInterval;
     }
   }
 
-  get currentWave()     { return this.waveNumber; }
-  get enemiesRemaining(){ return this.enemiesToSpawn; }
-  get isComplete()      { return this.state === SPAWN_STATE.COMPLETE; }
+  /**
+   * Задать спеку текущей волны.
+   * @param {{enemies:number, hpMult?:number, speedMult?:number, isBoss?:boolean, label?:string}} spec
+   * @param {number} [waveNumber=0]
+   * @param {number} [totalWaves=0]
+   */
+  startWave(spec, waveNumber = 0, totalWaves = 0) {
+    this.activeSpec = spec;
+    this.waveNumber = waveNumber;
+    this.totalWaves = totalWaves;
+    this.totalToSpawn = spec.enemies ?? 0;
+    this.enemiesToSpawn = this.totalToSpawn;
+    this.spawnTimer = CONFIG.waveSpawnInterval; // первый враг — на следующем тике
+  }
 
-  /** true в кадре, когда волна только что зачищена. */
-  get waveJustCompleted()    { return this._waveJustCompleted; }
-  /** true в кадре, когда завершена финальная волна. */
-  get allWavesJustCompleted(){ return this._allWavesJustCompleted; }
+  /** Все враги текущей волны уже выданы? */
+  get isWaveSpawned() {
+    return this.activeSpec !== null && this.enemiesToSpawn <= 0;
+  }
+
+  /** Есть ли ещё кого спавнить в текущей волне? */
+  get isSpawning() {
+    return this.activeSpec !== null && this.enemiesToSpawn > 0;
+  }
+
+  get enemiesRemaining() { return this.enemiesToSpawn; }
 
   /**
    * Обновление. Возвращает массив новых Enemy (может быть пустым).
@@ -88,117 +89,45 @@ export class SpawnManager {
    * @returns {Enemy[]}
    */
   update(dt, world, player, enemies, effects) {
-    this._waveJustCompleted = false;
-    this._allWavesJustCompleted = false;
-
     if (!this.enabled) return [];
+    if (!this.activeSpec) return [];
+    if (this.enemiesToSpawn <= 0) return [];
 
-    // 1. Проверка зачистки волны (только когда все враги уже выданы).
-    if ((this.state === SPAWN_STATE.SPAWNING || this.state === SPAWN_STATE.ACTIVE)
-        && this.enemiesToSpawn === 0) {
-      const alive = this._countAlive(enemies);
-      if (alive === 0) {
-        this._finishWave();
-      }
-    }
+    // Пока игрок мёртв — не спавним.
+    if (player && player.isDead) return [];
 
-    if (this.state === SPAWN_STATE.COMPLETE) return [];
+    this.spawnTimer += dt;
+    if (this.spawnTimer < CONFIG.waveSpawnInterval) return [];
 
-    // 2. Пауза перед первой волной.
-    if (this.state === SPAWN_STATE.INITIAL_DELAY) {
-      this.stateTimer -= dt;
-      if (this.stateTimer <= 0) {
-        this._startWave(1);
-      }
+    // Safety-cap: если живых врагов уже слишком много — придерживаем спавн.
+    if (this._countAlive(enemies) >= CONFIG.spawnMaxEnemies) {
+      this.spawnTimer = CONFIG.waveSpawnInterval;
       return [];
     }
 
-    // 3. Пауза между волнами.
-    if (this.state === SPAWN_STATE.INTERMISSION) {
-      this.stateTimer -= dt;
-      if (this.stateTimer <= 0) {
-        this._startWave(this.waveNumber + 1);
-      }
-      return [];
+    const point = this._pickPoint(player, enemies, world);
+    if (!point) return [];
+
+    this.spawnTimer = 0;
+    this.enemiesToSpawn--;
+
+    const enemy = this._createEnemy(point.x, point.y);
+
+    if (effects && typeof effects.spawnSpawnFlash === 'function') {
+      effects.spawnSpawnFlash(point.x, point.y);
     }
 
-    // 4. Волна активна, но все враги уже выданы — просто ждём зачистки.
-    if (this.state === SPAWN_STATE.ACTIVE) {
-      return [];
-    }
-
-    // 5. Спавн внутри волны.
-    if (this.state === SPAWN_STATE.SPAWNING) {
-      // Пока игрок мёртв — не спавним.
-      if (player && player.isDead) return [];
-
-      this.spawnTimer += dt;
-      if (this.spawnTimer < CONFIG.waveSpawnInterval) return [];
-
-      // Safety-cap: если живых врагов уже слишком много — придерживаем спавн.
-      if (this._countAlive(enemies) >= CONFIG.spawnMaxEnemies) {
-        this.spawnTimer = CONFIG.waveSpawnInterval;
-        return [];
-      }
-
-      const point = this._pickPoint(player, enemies, world);
-      if (!point) return [];
-
-      this.spawnTimer = 0;
-      this.enemiesToSpawn--;
-
-      const enemy = this._createEnemy(point.x, point.y);
-
-      if (effects && typeof effects.spawnSpawnFlash === 'function') {
-        effects.spawnSpawnFlash(point.x, point.y);
-      }
-
-      if (this.enemiesToSpawn === 0) {
-        this.state = SPAWN_STATE.ACTIVE;
-      }
-
-      return [enemy];
-    }
-
-    return [];
+    return [enemy];
   }
 
-  /** Запуск волны N (1..totalWaves). */
-  _startWave(waveNum) {
-    this.waveNumber = waveNum;
-    this.enemiesToSpawn = CONFIG.waveEnemyCountBase
-      + (waveNum - 1) * CONFIG.waveEnemyCountGrowth;
-    this.spawnTimer = CONFIG.waveSpawnInterval; // первый враг — на следующем тике
-    this.state = SPAWN_STATE.SPAWNING;
-
-    if (this.onWaveStart) this.onWaveStart(waveNum);
-  }
-
-  /** Волна зачищена. */
-  _finishWave() {
-    this._waveJustCompleted = true;
-    if (this.onWaveComplete) this.onWaveComplete(this.waveNumber);
-
-    if (this.waveNumber >= this.totalWaves) {
-      this.state = SPAWN_STATE.COMPLETE;
-      this._allWavesJustCompleted = true;
-      if (this.onAllWavesComplete) this.onAllWavesComplete();
-    } else {
-      this.state = SPAWN_STATE.INTERMISSION;
-      this.stateTimer = CONFIG.waveIntermission;
-    }
-  }
-
-  /** Создание врага с учётом масштаба текущей волны. */
+  /** Создание врага с учётом множителей текущей волны. */
   _createEnemy(x, y) {
-    const waveIdx = Math.max(0, this.waveNumber - 1);
-    const hpMult    = 1 + waveIdx * CONFIG.waveHpGrowth;
-    const speedMult = 1 + waveIdx * CONFIG.waveSpeedGrowth;
+    const spec = this.activeSpec;
+    const maxHp = CONFIG.enemyMaxHp * (spec.hpMult ?? 1);
+    const speed = CONFIG.enemySpeed * (spec.speedMult ?? 1);
 
-    return new Enemy(x, y, {
-      maxHp: CONFIG.enemyMaxHp * hpMult,
-      speed: CONFIG.enemySpeed * speedMult,
-    });
+    // Позже: если spec.enemyType или spec.isBoss — создавать спец. класс.
+    return new Enemy(x, y, { maxHp, speed });
   }
 
   _countAlive(enemies) {

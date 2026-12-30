@@ -25,15 +25,12 @@ export const CONFIG = {
   spawnMaxEnemies: 20,              // абсолютный safety-cap (волны сами ограничивают)
   showSpawnPoints: true,            // отладка: рисовать точки появления
 
-  // Волны (по ТЗ — 10 волн за забег)
-  wavesTotal: 10,
+  // Волны — тайминги и интермиссия.
+  // Состав волн (кол-во врагов, множители HP/скорости, босс) — в src/config/waves.js.
+  // Число волн = WAVE_DEFINITIONS.length.
   waveInitialDelay: 1.5,            // сек — пауза перед 1-й волной
   waveIntermission: 2.0,            // сек — пауза между волнами (окно под выбор улучшения)
   waveSpawnInterval: 0.7,           // сек — интервал между спавнами внутри волны
-  waveEnemyCountBase: 3,            // врагов в 1-й волне
-  waveEnemyCountGrowth: 1,          // +N врагов к каждой следующей волне
-  waveHpGrowth: 0.25,               // +25% HP врага за каждую волну
-  waveSpeedGrowth: 0.05,            // +5% скорости врага за каждую волну
 
   // Смерть
   respawnDelay: 1.5,
