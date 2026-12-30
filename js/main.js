@@ -19,6 +19,11 @@ const CONFIG = {
   playerSpeed: 130,
   playerMaxHp: 100,
 
+  // Противник
+  enemySize: 12,
+  enemySpeed: 60,
+  enemyMaxHp: 30,
+
   // Смерть
   respawnDelay: 1.5,
 
@@ -71,7 +76,7 @@ class Bullet {
     this.vx = vx;
     this.vy = vy;
     this.damage = damage;
-    this.owner = owner;     // 'player' | 'enemy' (на будущее)
+    this.owner = owner;     // 'player' | 'enemy'
     this.life = life;
     this.size = size;
     this.color = color;
@@ -518,6 +523,179 @@ class Player {
 }
 
 // ============================================================
+//  ПРОТИВНИК
+// ============================================================
+class Enemy {
+  constructor(x, y) {
+    this.x = x;
+    this.y = y;
+    this.size = CONFIG.enemySize;
+    this.speed = CONFIG.enemySpeed;
+
+    this.maxHp = CONFIG.enemyMaxHp;
+    this.hp = this.maxHp;
+    this.hitFlash = 0;
+
+    // Контактный урон
+    this.contactDamage = 10;
+    this.attackCooldown = 0;
+    this.attackCooldownDuration = 0.5;
+
+    // Состояние движения (для анимации «походки»)
+    this.moving = false;
+    this.bobPhase = 0;
+
+    // По умолчанию смотрит влево — как раз в сторону игрока при спавне справа
+    this.angle = Math.PI;
+    this.facing8 = 4;
+  }
+
+  get isDead() {
+    return this.hp <= 0;
+  }
+
+  takeDamage(amount) {
+    if (this.isDead) return false;
+    if (amount <= 0) return false;
+
+    this.hp = clamp(this.hp - amount, 0, this.maxHp);
+    this.hitFlash = 0.15;
+    return true;
+  }
+
+  clampToWorld(world) {
+    const half = this.size / 2;
+    const minX = CONFIG.wallThickness + half;
+    const maxX = world.width  - CONFIG.wallThickness - half;
+    const minY = CONFIG.wallThickness + half;
+    const maxY = world.height - CONFIG.wallThickness - half;
+
+    this.x = clamp(this.x, minX, maxX);
+    this.y = clamp(this.y, minY, maxY);
+  }
+
+  update(dt, world, player) {
+    if (this.hitFlash > 0) {
+      this.hitFlash = Math.max(0, this.hitFlash - dt);
+    }
+    if (this.attackCooldown > 0) {
+      this.attackCooldown = Math.max(0, this.attackCooldown - dt);
+    }
+
+    if (this.isDead) return;
+
+    this.moving = false;
+
+    // --- Погоня за игроком ---
+    if (player && !player.isDead) {
+      const dx = player.x - this.x;
+      const dy = player.y - this.y;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist > 0.001) {
+        // Всегда смотрим в сторону игрока
+        this.angle = Math.atan2(dy, dx);
+        this.facing8 = ((Math.round(this.angle / (Math.PI / 4)) % 8) + 8) % 8;
+
+        const contactDist = (this.size + player.size) / 2;
+
+        if (dist > contactDist) {
+          // Шагаем к игроку, но не залезаем на него
+          const step = Math.min(this.speed * dt, dist - contactDist);
+          this.x += (dx / dist) * step;
+          this.y += (dy / dist) * step;
+          this.moving = true;
+        } else if (this.attackCooldown <= 0) {
+          // Контакт — наносим урон с кулдауном
+          player.takeDamage(this.contactDamage);
+          this.attackCooldown = this.attackCooldownDuration;
+        }
+      }
+    }
+
+    // Анимация «походки»
+    if (this.moving) {
+      this.bobPhase += dt * 12;
+    } else {
+      this.bobPhase = 0;
+    }
+
+    this.clampToWorld(world);
+  }
+
+  render(ctx) {
+    if (this.isDead) return;
+
+    const x = Math.round(this.x);
+    const baseY = Math.round(this.y);
+    const half = this.size / 2;
+
+    // Тень (не «подпрыгивает»)
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.fillRect(x - half + 2, baseY - half + 2, this.size, this.size);
+
+    // Тело (с лёгким покачиванием при движении)
+    const bob = this.moving ? Math.round(Math.sin(this.bobPhase) * 1) : 0;
+    const y = baseY + bob;
+
+    const flashed = this.hitFlash > 0;
+
+    // Корпус (вспышка — белая, чтобы было заметно на красном)
+    ctx.fillStyle = flashed ? '#ffcccc' : '#4a2d2d';
+    ctx.fillRect(x - half, y - half, this.size, this.size);
+
+    ctx.fillStyle = flashed ? '#ffffff' : '#5c3a3a';
+    ctx.fillRect(x - half + 1, y - half + 1, this.size - 2, this.size - 2);
+
+    // «Глаз»/дуло
+    const c = CANNON_OFFSETS[this.facing8];
+    ctx.fillStyle = '#8c2d2d';
+    ctx.fillRect(x + c.x - 2, y + c.y - 2, 4, 4);
+
+    ctx.fillStyle = '#ffb0b0';
+    ctx.fillRect(x + c.x - 1, y + c.y - 1, 2, 2);
+
+    // Полоска здоровья
+    this._renderHealthBar(ctx, x, y - half - 5);
+  }
+
+  _renderHealthBar(ctx, x, y) {
+    const barW = 14;
+    const barH = 3;
+    const barX = x - barW / 2;   // x — целое, barW/2 = 7 → barX целое
+    const barY = y;
+
+    const ratio = this.maxHp > 0
+      ? Math.max(0, Math.min(1, this.hp / this.maxHp))
+      : 0;
+
+    // Тёмная подложка
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+    ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
+
+    // Пустая часть
+    ctx.fillStyle = '#3a1414';
+    ctx.fillRect(barX, barY, barW, barH);
+
+    // Заполнение
+    let fillColor;
+    if (ratio > 0.5)      fillColor = '#d24a4a';
+    else if (ratio > 0.25) fillColor = '#e8b44a';
+    else                  fillColor = '#ff3a3a';
+
+    const fillW = Math.round(barW * ratio);
+    if (fillW > 0) {
+      ctx.fillStyle = fillColor;
+      ctx.fillRect(barX, barY, fillW, barH);
+
+      // Блик по верхней кромке
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+      ctx.fillRect(barX, barY, fillW, 1);
+    }
+  }
+}
+
+// ============================================================
 //  ИГРА
 // ============================================================
 class Game {
@@ -537,6 +715,11 @@ class Game {
     this.weapon = new Weapon(WEAPONS.machineGun);
     this.bullets = [];
     this.muzzleFlash = 0;
+
+    // Противники
+    this.enemies = [];
+    // Тестовый спавн одного противника справа от игрока
+    this.enemies.push(new Enemy(this.player.x + 100, this.player.y));
 
     this.deathTimer = 0;
 
@@ -578,6 +761,13 @@ class Game {
 
     // --- Игрок ---
     this.player.update(dt, this.input, this.world);
+
+    // --- Противники ---
+    this._updateEnemies(dt);
+
+    // --- Разрешение перекрытия игрока с противниками ---
+    // (после движения врагов, чтобы игрок не «проваливался» в них)
+    this._resolvePlayerEnemyOverlap();
 
     // --- Стрельба ---
     this._updateShooting();
@@ -633,12 +823,116 @@ class Game {
     }
   }
 
+  _updateEnemies(dt) {
+    // 1. Обновление: ИИ + движение к игроку + контактный урон
+    for (const e of this.enemies) {
+      e.update(dt, this.world, this.player);
+    }
+
+    // 2. Раздвигаем перекрывающихся врагов, чтобы не слипались
+    for (let i = 0; i < this.enemies.length; i++) {
+      const a = this.enemies[i];
+      if (a.isDead) continue;
+
+      for (let j = i + 1; j < this.enemies.length; j++) {
+        const b = this.enemies[j];
+        if (b.isDead) continue;
+
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = Math.hypot(dx, dy);
+        const minDist = (a.size + b.size) / 2;
+
+        if (dist > 0.001 && dist < minDist) {
+          const overlap = (minDist - dist) / 2;
+          const nx = dx / dist;
+          const ny = dy / dist;
+
+          a.x -= nx * overlap;
+          a.y -= ny * overlap;
+          b.x += nx * overlap;
+          b.y += ny * overlap;
+        }
+      }
+    }
+
+    // 3. После раздвижения — снова клэмпим к арене
+    for (const e of this.enemies) {
+      e.clampToWorld(this.world);
+    }
+
+    // 4. Удаляем мёртвых
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      if (this.enemies[i].isDead) this.enemies.splice(i, 1);
+    }
+  }
+
+  // Выталкивает игрока из перекрытия с противниками.
+  // Нужно, потому что игрок не имеет собственной коллизии с врагами,
+  // а враг останавливается на contactDist, но игрок может двигаться навстречу.
+  _resolvePlayerEnemyOverlap() {
+    if (this.player.isDead) return;
+
+    for (const e of this.enemies) {
+      if (e.isDead) continue;
+
+      const dx = this.player.x - e.x;
+      const dy = this.player.y - e.y;
+      const dist = Math.hypot(dx, dy);
+      const minDist = (e.size + this.player.size) / 2;
+
+      if (dist > 0.001 && dist < minDist) {
+        const overlap = minDist - dist;
+        const nx = dx / dist;
+        const ny = dy / dist;
+        this.player.x += nx * overlap;
+        this.player.y += ny * overlap;
+      }
+    }
+
+    // Если игрока вытолкнуло в стену — клэмпим обратно
+    const half = this.player.size / 2;
+    this.player.x = clamp(
+      this.player.x,
+      CONFIG.wallThickness + half,
+      this.world.width - CONFIG.wallThickness - half
+    );
+    this.player.y = clamp(
+      this.player.y,
+      CONFIG.wallThickness + half,
+      this.world.height - CONFIG.wallThickness - half
+    );
+  }
+
   _updateBullets(dt) {
     for (let i = this.bullets.length - 1; i >= 0; i--) {
       const b = this.bullets[i];
       b.update(dt, this.world);
-      if (!b.alive) this.bullets.splice(i, 1);
+      if (!b.alive) {
+        this.bullets.splice(i, 1);
+        continue;
+      }
+
+      // Пули игрока проверяем на попадание по противникам
+      if (b.owner === 'player') {
+        for (const e of this.enemies) {
+          if (e.isDead) continue;
+          if (this._bulletHitsEnemy(b, e)) {
+            e.takeDamage(b.damage);
+            b.alive = false;
+            this.bullets.splice(i, 1);
+            break;
+          }
+        }
+      }
     }
+  }
+
+  _bulletHitsEnemy(b, e) {
+    const bHalf = b.size / 2;
+    const eHalf = e.size / 2;
+    return Math.abs(b.x - e.x) <= bHalf + eHalf &&
+           Math.abs(b.y - e.y) <= bHalf + eHalf;
   }
 
   respawn() {
@@ -662,6 +956,7 @@ class Game {
     ctx.save();
     ctx.translate(-camX, -camY);
     this.renderArena(ctx, camX, camY, viewW, viewH);
+    this.renderEnemies(ctx);
     this.player.render(ctx);
     this.renderBullets(ctx);
     this.renderMuzzleFlash(ctx);
@@ -711,6 +1006,12 @@ class Game {
     ctx.strokeStyle = '#5a5f6a';
     ctx.lineWidth = 1;
     ctx.strokeRect(0.5, 0.5, cols * ts - 1, rows * ts - 1);
+  }
+
+  renderEnemies(ctx) {
+    for (const e of this.enemies) {
+      e.render(ctx);
+    }
   }
 
   renderBullets(ctx) {

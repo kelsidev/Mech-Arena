@@ -1,6 +1,6 @@
 # Сводка проекта `Mech Arena`
 
-_Сгенерировано: 2026-12-30 14:25_
+_Сгенерировано: 2026-12-30 14:49_
 _Путь: `D:\Новая папка\gamedev\Mech Arena`_
 
 ## 1. Описание проекта
@@ -80,7 +80,7 @@ Mech Arena/
 │   ├── core-plugins.json  (666.0B)
 │   └── workspace.json  (5.3KB)
 ├── js/
-│   └── main.js  (21.4KB)
+│   └── main.js  (31.1KB)
 ├── .gitattributes  (66.0B)
 ├── .gitignore  (26.0B)
 ├── index.html  (1.0KB)
@@ -375,7 +375,7 @@ Mech Arena/
 </html>
 ```
 
-### `js/main.js`  (21.4KB)
+### `js/main.js`  (31.1KB)
 ```
 'use strict';
 
@@ -398,13 +398,21 @@ const CONFIG = {
   playerSpeed: 130,
   playerMaxHp: 100,
 
+  // Противник
+  enemySize: 12,
+  enemySpeed: 60,
+  enemyMaxHp: 30,
+
   // Смерть
-  respawnDelay: 1.5,        // секунд до респавна (в будущем — возврат в гараж)
+  respawnDelay: 1.5,
 
   // Джойстик
   joystickRadius: 44,
   joystickKnobRadius: 18,
   joystickDeadzone: 0.15,
+
+  // Оружие
+  weaponMuzzleOffset: 8,
 };
 
 function clamp(v, min, max) {
@@ -421,6 +429,124 @@ const CANNON_OFFSETS = [
   { x:  0, y: -7 },
   { x:  5, y: -5 },
 ];
+
+// ============================================================
+//  ОРУЖИЕ
+// ============================================================
+const WEAPONS = {
+  machineGun: {
+    name: 'Machine Gun',
+    fireRate: 10,          // выстрелов/сек
+    damage: 5,
+    bulletSpeed: 420,
+    spread: 0.06,          // радиан (~3.4°)
+    pellets: 1,
+    bulletLife: 1.0,
+    bulletSize: 3,
+    color: '#ffdd55',
+    muzzleOffset: CONFIG.weaponMuzzleOffset,
+  },
+};
+
+class Bullet {
+  constructor(x, y, vx, vy, damage, owner, life, size, color) {
+    this.x = x;
+    this.y = y;
+    this.vx = vx;
+    this.vy = vy;
+    this.damage = damage;
+    this.owner = owner;     // 'player' | 'enemy'
+    this.life = life;
+    this.size = size;
+    this.color = color;
+    this.alive = true;
+  }
+
+  update(dt, world) {
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+    this.life -= dt;
+
+    // Коллизия со стенами (стены = 1 тайл по периметру)
+    const wt = CONFIG.wallThickness;
+    if (this.x < wt || this.x > world.width - wt ||
+        this.y < wt || this.y > world.height - wt) {
+      this.alive = false;
+      return;
+    }
+
+    if (this.life <= 0) this.alive = false;
+  }
+
+  render(ctx) {
+    const half = this.size / 2;
+    const x = Math.round(this.x);
+    const y = Math.round(this.y);
+
+    // Тело пули
+    ctx.fillStyle = this.color;
+    ctx.fillRect(x - half, y - half, this.size, this.size);
+
+    // Блик
+    ctx.fillStyle = '#fff6d0';
+    ctx.fillRect(x - 1, y - 1, 2, 2);
+  }
+}
+
+class Weapon {
+  constructor(config) {
+    this.name = config.name;
+    this.fireRate = config.fireRate;
+    this.damage = config.damage;
+    this.bulletSpeed = config.bulletSpeed;
+    this.spread = config.spread || 0;
+    this.pellets = config.pellets || 1;
+    this.bulletLife = config.bulletLife || 1.0;
+    this.bulletSize = config.bulletSize || 3;
+    this.color = config.color || '#ffdd55';
+    this.muzzleOffset = config.muzzleOffset || 8;
+
+    this.cooldown = 0;
+  }
+
+  update(dt) {
+    if (this.cooldown > 0) this.cooldown = Math.max(0, this.cooldown - dt);
+  }
+
+  canFire() {
+    return this.cooldown <= 0;
+  }
+
+  reset() {
+    this.cooldown = 0;
+  }
+
+  // Возвращает true, если выстрел произведён
+  fire(x, y, angle, owner, bullets) {
+    if (!this.canFire()) return false;
+
+    this.cooldown = 1 / this.fireRate;
+
+    const mx = x + Math.cos(angle) * this.muzzleOffset;
+    const my = y + Math.sin(angle) * this.muzzleOffset;
+
+    for (let i = 0; i < this.pellets; i++) {
+      const a = angle + (Math.random() - 0.5) * this.spread;
+      bullets.push(new Bullet(
+        mx, my,
+        Math.cos(a) * this.bulletSpeed,
+        Math.sin(a) * this.bulletSpeed,
+        this.damage,
+        owner,
+        this.bulletLife,
+        this.bulletSize,
+        this.color
+      ));
+    }
+
+    return true;
+  }
+}
 
 // ============================================================
 //  ЭКРАН
@@ -451,151 +577,7 @@ class ScreenManager {
     return window.innerHeight > window.innerWidth * CONFIG.portraitRatio;
   }
 
-  onResize() {
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const scale = Math.min(vw / CONFIG.baseWidth, vh / CONFIG.baseHeight);
-    this.scale = scale;
-
-    this.canvas.style.width  = Math.floor(CONFIG.baseWidth  * scale) + 'px';
-    this.canvas.style.height = Math.floor(CONFIG.baseHeight * scale) + 'px';
-    this.overlay.classList.toggle('visible', this.isPortrait);
-
-    const r = this.canvas.getBoundingClientRect();
-    this.rect = { left: r.left, top: r.top, width: r.width, height: r.height };
-  }
-
-  clientToBase(clientX, clientY) {
-    return {
-      x: (clientX - this.rect.left) / this.scale,
-      y: (clientY - this.rect.top)  / this.scale,
-    };
-  }
-}
-
-// ============================================================
-//  ВВОД
-// ============================================================
-class InputManager {
-  constructor(screen) {
-    this.screen = screen;
-    this.keys = new Set();
-    this.pointers = new Map();
-
-    // Клавиши, срабатывающие по нажатию (edge-triggered)
-    this.justPressed = new Set();
-
-    // --- Мышь (для прицеливания на десктопе) ---
-    this.mouseScreenX = 0;
-    this.mouseScreenY = 0;
-    this.mouseEverMoved = false;
-
-    window.addEventListener('keydown', (e) => {
-      if (!this.keys.has(e.code)) {
-        this.justPressed.add(e.code);
-      }
-      this.keys.add(e.code);
-      if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'].includes(e.code)) {
-        e.preventDefault();
-      }
-    });
-    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
-    window.addEventListener('blur', () => {
-      this.keys.clear();
-      this.pointers.clear();
-    });
-
-    window.addEventListener('pointerdown', (e) => {
-      this.pointers.set(e.pointerId, {
-        x: e.clientX, y: e.clientY,
-        startX: e.clientX, startY: e.clientY,
-      });
-    });
-    window.addEventListener('pointermove', (e) => {
-      const p = this.pointers.get(e.pointerId);
-      if (p) { p.x = e.clientX; p.y = e.clientY; }
-
-      // Трекаем мышь (только pointerType === 'mouse', не touch)
-      if (e.pointerType === 'mouse') {
-        this.mouseScreenX = e.clientX;
-        this.mouseScreenY = e.clientY;
-        this.mouseEverMoved = true;
-      }
-    });
-    const end = (e) => this.pointers.delete(e.pointerId);
-    window.addEventListener('pointerup', end);
-    window.addEventListener('pointercancel', end);
-  }
-
-  // Вызывается из Game.update() в конце кадра — сбрасывает edge-состояния
-  endFrame() {
-    this.justPressed.clear();
-  }
-
-  wasPressed(code) {
-    return this.justPressed.has(code);
-  }
-
-  isDown(dir) {
-    switch (dir) {
-      case 'left':  return this.keys.has('ArrowLeft')  || this.keys.has('KeyA');
-      case 'right': return this.keys.has('ArrowRight') || this.keys.has('KeyD');
-      case 'up':    return this.keys.has('ArrowUp')    || this.keys.has('KeyW');
-      case 'down':  return this.keys.has('ArrowDown')  || this.keys.has('KeyS');
-    }
-    return false;
-  }
-
-  _findLeftPointer() {
-    for (const p of this.pointers.values()) {
-      if (p.startX < window.innerWidth / 2) return p;
-    }
-    return null;
-  }
-
-  _findRightPointer() {
-    for (const p of this.pointers.values()) {
-      if (p.startX >= window.innerWidth / 2) return p;
-    }
-    return null;
-  }
-
-  getJoystick() {
-    const pointer = this._findLeftPointer();
-    if (!pointer) return null;
-
-    const base = this.screen.clientToBase(pointer.startX, pointer.startY);
-    const cur  = this.screen.clientToBase(pointer.x, pointer.y);
-
-    const dx = cur.x - base.x;
-    const dy = cur.y - base.y;
-    const len = Math.hypot(dx, dy);
-    const maxR = CONFIG.joystickRadius;
-    const clampedLen = Math.min(len, maxR);
-
-    const knobOffsetX = len > 0 ? dx / len * clampedLen : 0;
-    const knobOffsetY = len > 0 ? dy / len * clampedLen : 0;
-
-    const active = len > maxR * CONFIG.joystickDeadzone;
-...[пропущено 307 строк]...
-    ctx.translate(-camX, -camY);
-    this.renderArena(ctx, camX, camY, viewW, viewH);
-    this.player.render(ctx);
-    ctx.restore();
-
-    this.renderHUD(ctx);
-    this.renderHealthBar(ctx);
-    this.renderJoystick(ctx);
-    if (this.player.isDead) this.renderDeathOverlay(ctx);
-  }
-
-  renderArena(ctx, camX, camY, viewW, viewH) {
-    const ts = CONFIG.tileSize;
-    const cols = CONFIG.arenaCols;
-    const rows = CONFIG.arenaRows;
-
-    const startCol = Math.max(0, Math.floor(camX / ts));
-    const endCol   = Math.min(cols, Math.ceil((camX + viewW) / ts));
+...[пропущено 698 строк]...
     const startRow = Math.max(0, Math.floor(camY / ts));
     const endRow   = Math.min(rows, Math.ceil((camY + viewH) / ts));
 
@@ -629,10 +611,38 @@ class InputManager {
     ctx.strokeRect(0.5, 0.5, cols * ts - 1, rows * ts - 1);
   }
 
-  // Полоса здоровья в левом верхнем углу
+  renderEnemies(ctx) {
+    for (const e of this.enemies) {
+      e.render(ctx);
+    }
+  }
+
+  renderBullets(ctx) {
+    for (const b of this.bullets) {
+      b.render(ctx);
+    }
+  }
+
+  renderMuzzleFlash(ctx) {
+    if (this.muzzleFlash <= 0) return;
+    if (this.player.isDead) return;
+
+    const angle = this.player.angle;
+    const dist = this.weapon.muzzleOffset;
+    const mx = this.player.x + Math.cos(angle) * dist;
+    const my = this.player.y + Math.sin(angle) * dist;
+
+    // Внешнее свечение
+    ctx.fillStyle = 'rgba(255, 221, 85, 0.55)';
+    ctx.fillRect(mx - 4, my - 4, 8, 8);
+    // Ядро
+    ctx.fillStyle = '#fff6d0';
+    ctx.fillRect(mx - 2, my - 2, 4, 4);
+  }
+
   renderHealthBar(ctx) {
     const barX = 6;
-    const barY = 42;   // под HUD-панелью
+    const barY = 42;
     const barW = 120;
     const barH = 10;
 
@@ -640,15 +650,12 @@ class InputManager {
     const maxHp = this.player.maxHp;
     const ratio = maxHp > 0 ? hp / maxHp : 0;
 
-    // Фон
     ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
     ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
 
-    // Пустая шкала
     ctx.fillStyle = '#3a1a1a';
     ctx.fillRect(barX, barY, barW, barH);
 
-    // Заполнение — цвет зависит от доли HP
     let fillColor;
     if (ratio > 0.6)      fillColor = '#4ec36b';
     else if (ratio > 0.3) fillColor = '#e8b44a';
@@ -657,12 +664,10 @@ class InputManager {
     ctx.fillStyle = fillColor;
     ctx.fillRect(barX, barY, Math.round(barW * ratio), barH);
 
-    // Обводка
     ctx.strokeStyle = '#0d0d12';
     ctx.lineWidth = 1;
     ctx.strokeRect(barX - 0.5, barY - 0.5, barW + 1, barH + 1);
 
-    // Число HP
     ctx.fillStyle = '#fff6d0';
     ctx.font = '8px monospace';
     ctx.textBaseline = 'top';
@@ -670,14 +675,12 @@ class InputManager {
   }
 
   renderJoystick(ctx) {
-    // Левый — движение (жёлтый)
     const moveJoy = this.input.getJoystick();
     if (moveJoy) {
       this._drawJoystick(ctx, moveJoy,
         'rgba(232, 180, 74, 0.6)', '#e8b44a');
     }
 
-    // Правый — прицел (синий)
     const aimJoy = this.input.getAimJoystick();
     if (aimJoy) {
       this._drawJoystick(ctx, aimJoy,
@@ -717,18 +720,15 @@ class InputManager {
   }
 
   renderDeathOverlay(ctx) {
-    // Затемнение
     ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
     ctx.fillRect(0, 0, CONFIG.baseWidth, CONFIG.baseHeight);
 
-    // Заголовок
     ctx.fillStyle = '#d24a4a';
     ctx.font = 'bold 24px monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('РОБОТ УНИЧТОЖЕН', CONFIG.baseWidth / 2, CONFIG.baseHeight / 2 - 10);
 
-    // Таймер до возврата
     const left = Math.max(0, CONFIG.respawnDelay - this.deathTimer);
     ctx.fillStyle = '#cfd3dc';
     ctx.font = '10px monospace';
@@ -776,7 +776,7 @@ window.addEventListener('DOMContentLoaded', () => {
   const input  = new InputManager(screen);
   const game   = new Game(screen, input);
 
-  window.__game = { screen, input, game, CONFIG };
+  window.__game = { screen, input, game, CONFIG, WEAPONS };
 });
 ```
 
@@ -1143,7 +1143,7 @@ html, body {
 
 - Файлов кода: **8**
 - Всего описаний проекта: **1**
-- Включено кода: **39.9KB**
+- Включено кода: **49.7KB**
 
 ---
 
