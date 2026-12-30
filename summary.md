@@ -1,6 +1,6 @@
 # Сводка проекта `Mech Arena`
 
-_Сгенерировано: 2026-12-30 15:37_
+_Сгенерировано: 2026-12-30 15:40_
 _Путь: `D:\Новая папка\gamedev\Mech Arena`_
 
 ## 1. Описание проекта
@@ -80,7 +80,7 @@ Mech Arena/
 │   ├── core-plugins.json  (666.0B)
 │   └── workspace.json  (5.3KB)
 ├── js/
-│   └── main.js  (51.9KB)
+│   └── main.js  (54.2KB)
 ├── .gitattributes  (66.0B)
 ├── .gitignore  (26.0B)
 ├── index.html  (1.0KB)
@@ -375,7 +375,7 @@ Mech Arena/
 </html>
 ```
 
-### `js/main.js`  (51.9KB)
+### `js/main.js`  (54.2KB)
 ```
 'use strict';
 
@@ -463,7 +463,7 @@ const WEAPONS = {
     magazineSize: 100,
     reloadTime: 2.8,
   },
-  // 🆕 Дробовик — залп из 8 дробин, широкий конус, короткая дальность
+  // Дробовик — залп из 8 дробин, широкий конус, короткая дальность
   shotgun: {
     name: 'Дробовик',
     fireRate: 1.6,
@@ -478,10 +478,27 @@ const WEAPONS = {
     magazineSize: 5,
     reloadTime: 2.0,
   },
+  // 🆕 Лазер — пробивает противников насквозь, оставляет светящийся след
+  laser: {
+    name: 'Laser',
+    fireRate: 6,
+    damage: 14,
+    bulletSpeed: 600,
+    spread: 0.01,
+    pellets: 1,
+    bulletLife: 0.7,
+    bulletSize: 3,
+    color: '#00e5ff',
+    muzzleOffset: CONFIG.weaponMuzzleOffset,
+    magazineSize: 20,
+    reloadTime: 2.0,
+    pierce: true,
+    pierceCount: 999,
+  },
 };
 
 class Bullet {
-  constructor(x, y, vx, vy, damage, owner, life, size, color) {
+  constructor(x, y, vx, vy, damage, owner, life, size, color, opts = {}) {
     this.x = x;
     this.y = y;
     this.vx = vx;
@@ -492,6 +509,12 @@ class Bullet {
     this.size = size;
     this.color = color;
     this.alive = true;
+
+    // Пробитие: сколько ещё противников может прошить снаряд
+    this.pierce = !!opts.pierce;
+    this.pierceCount = opts.pierceCount || 0;
+    // Уже поражённые цели — чтобы не бить одного врага дважды
+    this.hitTargets = new Set();
   }
 
   update(dt, world) {
@@ -514,6 +537,26 @@ class Bullet {
     const x = Math.round(this.x);
     const y = Math.round(this.y);
 
+    // Светящийся след лазера — несколько точек позади снаряда
+    if (this.pierce) {
+      const len = Math.hypot(this.vx, this.vy);
+      if (len > 0) {
+        const dx = this.vx / len;
+        const dy = this.vy / len;
+        const steps = 7;
+        for (let i = 1; i <= steps; i++) {
+          const dist = i * 2.2;
+          const tx = Math.round(this.x - dx * dist);
+          const ty = Math.round(this.y - dy * dist);
+          const alpha = 0.8 * (1 - i / (steps + 1));
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = this.color;
+          ctx.fillRect(tx - 1, ty - 1, 2, 2);
+        }
+        ctx.globalAlpha = 1;
+      }
+    }
+
     ctx.fillStyle = this.color;
     ctx.fillRect(x - half, y - half, this.size, this.size);
 
@@ -534,50 +577,7 @@ class Weapon {
     this.bulletSize = config.bulletSize || 3;
     this.color = config.color || '#ffdd55';
     this.muzzleOffset = config.muzzleOffset || 8;
-
-    this.magazineSize = config.magazineSize || 30;
-    this.reloadTime = config.reloadTime || 1.5;
-    this.ammo = this.magazineSize;
-    this.reloading = false;
-    this.reloadTimer = 0;
-
-    this.cooldown = 0;
-  }
-
-  update(dt) {
-    if (this.cooldown > 0) this.cooldown = Math.max(0, this.cooldown - dt);
-
-    if (this.reloading) {
-      this.reloadTimer -= dt;
-      if (this.reloadTimer <= 0) {
-        this.reloadTimer = 0;
-        this.reloading = false;
-        this.ammo = this.magazineSize;
-      }
-    }
-  }
-
-  canFire() {
-    return this.cooldown <= 0 && !this.reloading && this.ammo > 0;
-  }
-
-  getReloadProgress() {
-    if (!this.reloading) return 0;
-    return 1 - this.reloadTimer / this.reloadTime;
-  }
-
-  startReload() {
-    if (this.reloading) return false;
-    if (this.ammo >= this.magazineSize) return false;
-    this.reloading = true;
-    this.reloadTimer = this.reloadTime;
-    return true;
-  }
-
-  reset() {
-    this.cooldown = 0;
-    this.reloading = false;
-...[пропущено 1443 строк]...
+...[пропущено 1507 строк]...
     const my = this.player.y + Math.sin(angle) * dist;
 
     ctx.fillStyle = 'rgba(255, 221, 85, 0.55)';
@@ -620,7 +620,7 @@ class Weapon {
     ctx.fillText(`${Math.max(0, Math.round(hp))}/${maxHp}`, barX + 2, barY + 1);
   }
 
-  // Отрисовка слотов оружия (теперь 3 слота)
+  // Отрисовка слотов оружия (теперь 4 слота)
   renderWeaponBar(ctx) {
     ctx.textBaseline = 'top';
 
@@ -715,7 +715,7 @@ class Weapon {
 
     ctx.fillText(`POS ${Math.round(this.player.x)},${Math.round(this.player.y)}`, 6, 6);
     ctx.fillText(`CAM ${Math.round(this.camera.x)},${Math.round(this.camera.y)}`, 6, 16);
-    ctx.fillText(`1/2/3/Q — оружие  R — перезарядка`, 6, 26);
+    ctx.fillText(`1/2/3/4/Q — оружие  R — перезарядка`, 6, 26);
   }
 
   renderDeathOverlay(ctx) {
@@ -1143,7 +1143,7 @@ html, body {
 
 - Файлов кода: **8**
 - Всего описаний проекта: **1**
-- Включено кода: **70.5KB**
+- Включено кода: **72.8KB**
 
 ---
 

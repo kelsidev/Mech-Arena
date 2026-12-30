@@ -84,7 +84,7 @@ const WEAPONS = {
     magazineSize: 100,
     reloadTime: 2.8,
   },
-  // 🆕 Дробовик — залп из 8 дробин, широкий конус, короткая дальность
+  // Дробовик — залп из 8 дробин, широкий конус, короткая дальность
   shotgun: {
     name: 'Дробовик',
     fireRate: 1.6,
@@ -99,10 +99,27 @@ const WEAPONS = {
     magazineSize: 5,
     reloadTime: 2.0,
   },
+  // 🆕 Лазер — пробивает противников насквозь, оставляет светящийся след
+  laser: {
+    name: 'Laser',
+    fireRate: 6,
+    damage: 14,
+    bulletSpeed: 600,
+    spread: 0.01,
+    pellets: 1,
+    bulletLife: 0.7,
+    bulletSize: 3,
+    color: '#00e5ff',
+    muzzleOffset: CONFIG.weaponMuzzleOffset,
+    magazineSize: 20,
+    reloadTime: 2.0,
+    pierce: true,
+    pierceCount: 999,
+  },
 };
 
 class Bullet {
-  constructor(x, y, vx, vy, damage, owner, life, size, color) {
+  constructor(x, y, vx, vy, damage, owner, life, size, color, opts = {}) {
     this.x = x;
     this.y = y;
     this.vx = vx;
@@ -113,6 +130,12 @@ class Bullet {
     this.size = size;
     this.color = color;
     this.alive = true;
+
+    // Пробитие: сколько ещё противников может прошить снаряд
+    this.pierce = !!opts.pierce;
+    this.pierceCount = opts.pierceCount || 0;
+    // Уже поражённые цели — чтобы не бить одного врага дважды
+    this.hitTargets = new Set();
   }
 
   update(dt, world) {
@@ -134,6 +157,26 @@ class Bullet {
     const half = this.size / 2;
     const x = Math.round(this.x);
     const y = Math.round(this.y);
+
+    // Светящийся след лазера — несколько точек позади снаряда
+    if (this.pierce) {
+      const len = Math.hypot(this.vx, this.vy);
+      if (len > 0) {
+        const dx = this.vx / len;
+        const dy = this.vy / len;
+        const steps = 7;
+        for (let i = 1; i <= steps; i++) {
+          const dist = i * 2.2;
+          const tx = Math.round(this.x - dx * dist);
+          const ty = Math.round(this.y - dy * dist);
+          const alpha = 0.8 * (1 - i / (steps + 1));
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = this.color;
+          ctx.fillRect(tx - 1, ty - 1, 2, 2);
+        }
+        ctx.globalAlpha = 1;
+      }
+    }
 
     ctx.fillStyle = this.color;
     ctx.fillRect(x - half, y - half, this.size, this.size);
@@ -161,6 +204,10 @@ class Weapon {
     this.ammo = this.magazineSize;
     this.reloading = false;
     this.reloadTimer = 0;
+
+    // Пробитие
+    this.pierce = !!config.pierce;
+    this.pierceCount = config.pierceCount || 0;
 
     this.cooldown = 0;
   }
@@ -221,7 +268,8 @@ class Weapon {
         owner,
         this.bulletLife,
         this.bulletSize,
-        this.color
+        this.color,
+        { pierce: this.pierce, pierceCount: this.pierceCount }
       ));
     }
 
@@ -1219,8 +1267,9 @@ class Game {
       machineGun: new Weapon(WEAPONS.machineGun),
       heavyMG:    new Weapon(WEAPONS.heavyMG),
       shotgun:    new Weapon(WEAPONS.shotgun),
+      laser:      new Weapon(WEAPONS.laser),
     };
-    this.weaponOrder = ['machineGun', 'heavyMG', 'shotgun'];
+    this.weaponOrder = ['machineGun', 'heavyMG', 'shotgun', 'laser'];
     this.currentWeaponKey = 'machineGun';
 
     // Регистрируем кликабельные слоты оружия в HUD
@@ -1323,6 +1372,7 @@ class Game {
     if (this.input.wasPressed('Digit1')) this.switchWeapon('machineGun');
     if (this.input.wasPressed('Digit2')) this.switchWeapon('heavyMG');
     if (this.input.wasPressed('Digit3')) this.switchWeapon('shotgun');
+    if (this.input.wasPressed('Digit4')) this.switchWeapon('laser');
     if (this.input.wasPressed('KeyQ') || this.input.wasPressed('Tab')) {
       this.cycleWeapon();
     }
@@ -1511,10 +1561,15 @@ class Game {
       }
 
       if (b.owner === 'player') {
+        let destroyed = false;
         for (const e of this.enemies) {
           if (e.isDead) continue;
+          // Пробивной снаряд не должен бить одного и того же врага дважды
+          if (b.hitTargets.has(e)) continue;
+
           if (this._bulletHitsEnemy(b, e)) {
             e.takeDamage(b.damage);
+            b.hitTargets.add(e);
 
             const hitAngle = Math.atan2(b.vy, b.vx);
             this.effects.spawnHitSpark(b.x, b.y, hitAngle);
@@ -1526,10 +1581,19 @@ class Game {
               this.sound.playExplosion();
             }
 
-            b.alive = false;
-            this.bullets.splice(i, 1);
-            break;
+            // Пробитие: если запас пробитий исчерпан — снаряд погибает
+            if (b.pierce && b.pierceCount > 0) {
+              b.pierceCount--;
+            } else {
+              destroyed = true;
+              break;
+            }
           }
+        }
+
+        if (destroyed) {
+          b.alive = false;
+          this.bullets.splice(i, 1);
         }
       }
     }
@@ -1683,7 +1747,7 @@ class Game {
     ctx.fillText(`${Math.max(0, Math.round(hp))}/${maxHp}`, barX + 2, barY + 1);
   }
 
-  // Отрисовка слотов оружия (теперь 3 слота)
+  // Отрисовка слотов оружия (теперь 4 слота)
   renderWeaponBar(ctx) {
     ctx.textBaseline = 'top';
 
@@ -1778,7 +1842,7 @@ class Game {
 
     ctx.fillText(`POS ${Math.round(this.player.x)},${Math.round(this.player.y)}`, 6, 6);
     ctx.fillText(`CAM ${Math.round(this.camera.x)},${Math.round(this.camera.y)}`, 6, 16);
-    ctx.fillText(`1/2/3/Q — оружие  R — перезарядка`, 6, 26);
+    ctx.fillText(`1/2/3/4/Q — оружие  R — перезарядка`, 6, 26);
   }
 
   renderDeathOverlay(ctx) {
