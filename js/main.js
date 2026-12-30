@@ -69,6 +69,21 @@ const WEAPONS = {
     magazineSize: 30,
     reloadTime: 1.5,
   },
+  // 🆕 Тяжёлый пулемёт — высокий темп, большой барабан, долгая перезарядка
+  heavyMG: {
+    name: 'Пулемёт',
+    fireRate: 15,
+    damage: 5,
+    bulletSpeed: 380,
+    spread: 0.15,
+    pellets: 1,
+    bulletLife: 0.85,
+    bulletSize: 3,
+    color: '#ff9933',
+    muzzleOffset: CONFIG.weaponMuzzleOffset,
+    magazineSize: 100,
+    reloadTime: 2.8,
+  },
 };
 
 class Bullet {
@@ -214,7 +229,6 @@ class SoundManager {
     this.enabled = true;
     this.noiseBuffer = null;
 
-    // Разблокировка аудио — первый пользовательский жест
     const unlock = () => this.init();
     window.addEventListener('pointerdown', unlock, { once: true });
     window.addEventListener('keydown',     unlock, { once: true });
@@ -242,7 +256,6 @@ class SoundManager {
     }
   }
 
-  // Кэшированный буфер белого шума (1 сек)
   _getNoise() {
     if (this.noiseBuffer) return this.noiseBuffer;
     const sr = this.ctx.sampleRate;
@@ -297,9 +310,6 @@ class SoundManager {
     osc.stop(t + duration + 0.01);
   }
 
-  // --------------------------------------------------------
-  //  ВЫСТРЕЛ: щелчок + низкий толчок
-  // --------------------------------------------------------
   playShoot() {
     if (!this.enabled) return;
     this.init();
@@ -307,17 +317,12 @@ class SoundManager {
     this._resume();
     const t = this.ctx.currentTime;
 
-    // Высокочастотный щелчок
     this._playNoise(t, 0.05, 0.45, 'bandpass', 2200, 700, 1.2);
 
-    // Низкий толчок (с небольшим разбросом частоты)
     const baseFreq = 150 + Math.random() * 30;
     this._playTone(t, 'square', baseFreq, 50, 0.06, 0.18);
   }
 
-  // --------------------------------------------------------
-  //  ПОПАДАНИЕ: металлический «дзынь»
-  // --------------------------------------------------------
   playHit() {
     if (!this.enabled) return;
     this.init();
@@ -327,14 +332,9 @@ class SoundManager {
 
     const baseFreq = 900 + Math.random() * 400;
     this._playTone(t, 'triangle', baseFreq, 300, 0.055, 0.3);
-
-    // Короткий шумовой щелчок поверх
     this._playNoise(t, 0.03, 0.15, 'highpass', 2500, 2500);
   }
 
-  // --------------------------------------------------------
-  //  УНИЧТОЖЕНИЕ ВРАГА: взрыв
-  // --------------------------------------------------------
   playExplosion() {
     if (!this.enabled) return;
     this.init();
@@ -342,19 +342,11 @@ class SoundManager {
     this._resume();
     const t = this.ctx.currentTime;
 
-    // Низкий гул
     this._playTone(t, 'sine', 90, 30, 0.45, 0.55);
-
-    // Шумовой «треск»
     this._playNoise(t, 0.5, 0.55, 'lowpass', 2500, 200);
-
-    // Высокий резкий выброс
     this._playNoise(t, 0.15, 0.35, 'highpass', 1800, 600);
   }
 
-  // --------------------------------------------------------
-  //  УРОН ИГРОКУ: короткий «удар»
-  // --------------------------------------------------------
   playPlayerHit() {
     if (!this.enabled) return;
     this.init();
@@ -363,14 +355,9 @@ class SoundManager {
     const t = this.ctx.currentTime;
 
     this._playTone(t, 'sawtooth', 220, 70, 0.16, 0.45);
-
-    // Металлический призвук
     this._playNoise(t, 0.08, 0.2, 'bandpass', 1200, 400, 1.5);
   }
 
-  // --------------------------------------------------------
-  //  СМЕРТЬ ИГРОКА: усиленный взрыв
-  // --------------------------------------------------------
   playPlayerDeath() {
     if (!this.enabled) return;
     this.init();
@@ -378,16 +365,9 @@ class SoundManager {
     this._resume();
     const t = this.ctx.currentTime;
 
-    // Мощный низкий гул
     this._playTone(t, 'sine', 70, 25, 0.75, 0.75);
-
-    // Основной шум
     this._playNoise(t, 0.8, 0.7, 'lowpass', 3500, 150);
-
-    // Высокий треск в начале
     this._playNoise(t, 0.25, 0.45, 'highpass', 1600, 600);
-
-    // Дополнительный «догоняющий» гул
     this._playTone(t + 0.12, 'sine', 55, 20, 0.6, 0.5);
   }
 }
@@ -459,12 +439,15 @@ class InputManager {
     this.mouseEverMoved = false;
     this.mouseLeftDown = false;
 
+    // 🆕 UI-кнопки, тап по которым не создаёт джойстик
+    this.uiButtons = [];
+
     window.addEventListener('keydown', (e) => {
       if (!this.keys.has(e.code)) {
         this.justPressed.add(e.code);
       }
       this.keys.add(e.code);
-      if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'].includes(e.code)) {
+      if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','Tab'].includes(e.code)) {
         e.preventDefault();
       }
     });
@@ -476,6 +459,14 @@ class InputManager {
     });
 
     window.addEventListener('pointerdown', (e) => {
+      // 🆕 Сначала проверяем UI-кнопки
+      const base = this.screen.clientToBase(e.clientX, e.clientY);
+      const btn = this._hitUIButton(base.x, base.y);
+      if (btn) {
+        btn.onTap();
+        return; // не создаём джойстик и не включаем стрельбу
+      }
+
       if (e.pointerType === 'mouse') {
         if (e.button === 0) this.mouseLeftDown = true;
         return;
@@ -506,6 +497,21 @@ class InputManager {
     };
     window.addEventListener('pointerup', end);
     window.addEventListener('pointercancel', end);
+  }
+
+  // 🆕 Регистрация UI-кнопки (координаты в base-единицах)
+  addUIButton(x, y, w, h, onTap) {
+    this.uiButtons.push({ x, y, w, h, onTap });
+  }
+
+  _hitUIButton(baseX, baseY) {
+    for (const b of this.uiButtons) {
+      if (baseX >= b.x && baseX <= b.x + b.w &&
+          baseY >= b.y && baseY <= b.y + b.h) {
+        return b;
+      }
+    }
+    return null;
   }
 
   endFrame() {
@@ -1193,7 +1199,17 @@ class Game {
     this.player = new Player(this.world.width / 2, this.world.height / 2);
     this.camera = { x: 0, y: 0 };
 
-    this.weapon = new Weapon(WEAPONS.machineGun);
+    // 🆕 Менеджер оружия: словарь + порядок слотов
+    this.weapons = {
+      machineGun: new Weapon(WEAPONS.machineGun),
+      heavyMG:    new Weapon(WEAPONS.heavyMG),
+    };
+    this.weaponOrder = ['machineGun', 'heavyMG'];
+    this.currentWeaponKey = 'machineGun';
+
+    // 🆕 Регистрируем кликабельные слоты оружия в HUD
+    this._registerWeaponSlotButtons();
+
     this.bullets = [];
     this.muzzleFlash = 0;
 
@@ -1207,6 +1223,61 @@ class Game {
     this.lastTime = performance.now();
     this.raf = this.raf.bind(this);
     requestAnimationFrame(this.raf);
+  }
+
+  // 🆕 Геттер активного оружия (совместимость с прежним API)
+  get weapon() {
+    return this.weapons[this.currentWeaponKey];
+  }
+
+  // 🆕 Геометрия слотов в HUD (должна совпадать с renderWeaponBar)
+  _getWeaponSlotRect(index) {
+    const slotW = 58;
+    const slotH = 22;
+    const gap = 2;
+    const startX = 6;
+    const startY = 56;
+    return {
+      x: startX + index * (slotW + gap),
+      y: startY,
+      w: slotW,
+      h: slotH,
+    };
+  }
+
+  _registerWeaponSlotButtons() {
+    for (let i = 0; i < this.weaponOrder.length; i++) {
+      const key = this.weaponOrder[i];
+      const r = this._getWeaponSlotRect(i);
+      this.input.addUIButton(r.x, r.y, r.w, r.h, () => {
+        this.switchWeapon(key);
+      });
+    }
+  }
+
+  // 🆕 Переключение оружия по ключу
+  switchWeapon(key) {
+    if (!this.weapons[key]) return false;
+    if (key === this.currentWeaponKey) return false;
+
+    // Прерываем перезарядку у покидаемого оружия — так логичнее
+    // (но не сбрасываем ammo: пусть игрок сам решает, перезарядить или нет)
+    const prev = this.weapons[this.currentWeaponKey];
+    if (prev.reloading) {
+      prev.reloading = false;
+      prev.reloadTimer = 0;
+    }
+
+    this.currentWeaponKey = key;
+    this.muzzleFlash = 0;
+    return true;
+  }
+
+  // 🆕 Циклическое переключение (клавиша Q / Tab)
+  cycleWeapon() {
+    const idx = this.weaponOrder.indexOf(this.currentWeaponKey);
+    const next = this.weaponOrder[(idx + 1) % this.weaponOrder.length];
+    return this.switchWeapon(next);
   }
 
   raf(now) {
@@ -1232,6 +1303,13 @@ class Game {
       }
     }
 
+    // 🆕 Переключение оружия с клавиатуры
+    if (this.input.wasPressed('Digit1')) this.switchWeapon('machineGun');
+    if (this.input.wasPressed('Digit2')) this.switchWeapon('heavyMG');
+    if (this.input.wasPressed('KeyQ') || this.input.wasPressed('Tab')) {
+      this.cycleWeapon();
+    }
+
     if (this.player.isDead) {
       this.deathTimer += dt;
       if (this.deathTimer >= CONFIG.respawnDelay) {
@@ -1241,7 +1319,10 @@ class Game {
       this.deathTimer = 0;
     }
 
-    this.weapon.update(dt);
+    // 🆕 Обновляем ВСЕ оружия (перезарядка продолжается в фоне)
+    for (const w of Object.values(this.weapons)) {
+      w.update(dt);
+    }
 
     this.player.setAimAngle(this._computeAimAngle());
 
@@ -1264,7 +1345,6 @@ class Game {
     this.camera.x = clamp(this.player.x - viewW / 2, 0, this.world.width  - viewW);
     this.camera.y = clamp(this.player.y - viewH / 2, 0, this.world.height - viewH);
 
-    // --- Реакция на урон/смерть игрока + звук ---
     const isNowDead = this.player.isDead;
     if (!wasPlayerDead && isNowDead) {
       this.effects.spawnPlayerDeath(this.player.x, this.player.y);
@@ -1305,13 +1385,15 @@ class Game {
   _updateShooting() {
     if (this.player.isDead) return;
 
-    if (this.weapon.ammo <= 0 && !this.weapon.reloading) {
-      this.weapon.startReload();
+    const w = this.weapon;
+
+    if (w.ammo <= 0 && !w.reloading) {
+      w.startReload();
     }
 
     if (!this.input.isFiring()) return;
 
-    const fired = this.weapon.fire(
+    const fired = w.fire(
       this.player.x, this.player.y, this.player.angle,
       'player', this.bullets
     );
@@ -1320,12 +1402,11 @@ class Game {
       this.muzzleFlash = 0.07;
 
       const a = this.player.angle;
-      const dist = this.weapon.muzzleOffset;
+      const dist = w.muzzleOffset;
       const mx = this.player.x + Math.cos(a) * dist;
       const my = this.player.y + Math.sin(a) * dist;
       this.effects.spawnMuzzle(mx, my, a);
 
-      // 🔊 Звук выстрела
       this.sound.playShoot();
     }
   }
@@ -1421,12 +1502,10 @@ class Game {
             const hitAngle = Math.atan2(b.vy, b.vx);
             this.effects.spawnHitSpark(b.x, b.y, hitAngle);
 
-            // 🔊 Звук попадания
             this.sound.playHit();
 
             if (e.isDead) {
               this.effects.spawnExplosion(e.x, e.y, 1);
-              // 🔊 Звук уничтожения врага
               this.sound.playExplosion();
             }
 
@@ -1451,7 +1530,10 @@ class Game {
     this.player.x = this.world.width / 2;
     this.player.y = this.world.height / 2;
     this.deathTimer = 0;
-    this.weapon.reset();
+    // 🆕 Сбрасываем ВСЕ оружия
+    for (const w of Object.values(this.weapons)) {
+      w.reset();
+    }
   }
 
   render() {
@@ -1584,46 +1666,56 @@ class Game {
     ctx.fillText(`${Math.max(0, Math.round(hp))}/${maxHp}`, barX + 2, barY + 1);
   }
 
+  // 🆕 Отрисовка двух слотов оружия
   renderWeaponBar(ctx) {
-    const barX = 6;
-    const barY = 56;
-    const barW = 120;
-    const barH = 22;
-
-    const w = this.weapon;
-
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-    ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
-
-    ctx.font = '8px monospace';
     ctx.textBaseline = 'top';
 
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#cfd3dc';
-    ctx.fillText(w.name, barX + 3, barY + 3);
+    for (let i = 0; i < this.weaponOrder.length; i++) {
+      const key = this.weaponOrder[i];
+      const w = this.weapons[key];
+      const isActive = key === this.currentWeaponKey;
+      const r = this._getWeaponSlotRect(i);
+      const { x, y, w: slotW, h: slotH } = r;
 
-    ctx.textAlign = 'right';
-    if (w.reloading) {
-      ctx.fillStyle = '#e8b44a';
-      ctx.fillText('RELOADING', barX + barW - 3, barY + 3);
-    } else {
-      const low = w.ammo <= w.magazineSize * 0.25;
-      ctx.fillStyle = w.ammo === 0 ? '#d24a4a'
-                    : low         ? '#e8b44a'
-                    :               '#cfd3dc';
-      ctx.fillText(`${w.ammo}/${w.magazineSize}`, barX + barW - 3, barY + 3);
-    }
-    ctx.textAlign = 'left';
+      // Фон слота
+      ctx.fillStyle = isActive ? 'rgba(30, 25, 15, 0.85)' : 'rgba(0, 0, 0, 0.65)';
+      ctx.fillRect(x, y, slotW, slotH);
 
-    if (w.reloading) {
-      const prog = w.getReloadProgress();
-      ctx.fillStyle = '#3a1a1a';
-      ctx.fillRect(barX + 2, barY + 13, barW - 4, 4);
-      ctx.fillStyle = '#e8b44a';
-      ctx.fillRect(barX + 2, barY + 13, Math.round((barW - 4) * prog), 4);
-    } else {
-      ctx.fillStyle = '#8a90a0';
-      ctx.fillText(`RATE ${w.fireRate}/s`, barX + 3, barY + 13);
+      // Рамка (активный — янтарный, неактивный — серый)
+      ctx.strokeStyle = isActive ? '#e8b44a' : '#3d4653';
+      ctx.lineWidth = isActive ? 1.5 : 1;
+      ctx.strokeRect(x - 0.5, y - 0.5, slotW + 1, slotH + 1);
+
+      // Номер слота
+      ctx.textAlign = 'left';
+      ctx.font = 'bold 8px monospace';
+      ctx.fillStyle = isActive ? '#e8b44a' : '#5a5f6a';
+      ctx.fillText(`${i + 1}`, x + 3, y + 3);
+
+      // Название
+      ctx.font = '7px monospace';
+      ctx.fillStyle = isActive ? '#fff6d0' : '#8a90a0';
+      ctx.fillText(w.name.slice(0, 10), x + 12, y + 3);
+
+      // Патроны / перезарядка
+      ctx.textAlign = 'right';
+      if (w.reloading) {
+        ctx.fillStyle = '#e8b44a';
+        ctx.fillText('RLD', x + slotW - 3, y + 13);
+
+        const prog = w.getReloadProgress();
+        ctx.fillStyle = '#3a1a1a';
+        ctx.fillRect(x + 2, y + slotH - 5, slotW - 4, 3);
+        ctx.fillStyle = '#e8b44a';
+        ctx.fillRect(x + 2, y + slotH - 5, Math.round((slotW - 4) * prog), 3);
+      } else {
+        const low = w.ammo <= w.magazineSize * 0.25;
+        ctx.fillStyle = w.ammo === 0  ? '#d24a4a'
+                      : low           ? '#e8b44a'
+                      : (isActive     ? '#cfd3dc' : '#8a90a0');
+        ctx.fillText(`${w.ammo}/${w.magazineSize}`, x + slotW - 3, y + 13);
+      }
+      ctx.textAlign = 'left';
     }
   }
 
@@ -1669,7 +1761,7 @@ class Game {
 
     ctx.fillText(`POS ${Math.round(this.player.x)},${Math.round(this.player.y)}`, 6, 6);
     ctx.fillText(`CAM ${Math.round(this.camera.x)},${Math.round(this.camera.y)}`, 6, 16);
-    ctx.fillText(`H=dmg J=heal K=kill P=reset R=reload`, 6, 26);
+    ctx.fillText(`1/2/Q — оружие  R — перезарядка`, 6, 26);
   }
 
   renderDeathOverlay(ctx) {

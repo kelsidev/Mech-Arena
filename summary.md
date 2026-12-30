@@ -1,6 +1,6 @@
 # Сводка проекта `Mech Arena`
 
-_Сгенерировано: 2026-12-30 15:28_
+_Сгенерировано: 2026-12-30 15:32_
 _Путь: `D:\Новая папка\gamedev\Mech Arena`_
 
 ## 1. Описание проекта
@@ -80,7 +80,7 @@ Mech Arena/
 │   ├── core-plugins.json  (666.0B)
 │   └── workspace.json  (5.3KB)
 ├── js/
-│   └── main.js  (48.5KB)
+│   └── main.js  (51.4KB)
 ├── .gitattributes  (66.0B)
 ├── .gitignore  (26.0B)
 ├── index.html  (1.0KB)
@@ -375,7 +375,7 @@ Mech Arena/
 </html>
 ```
 
-### `js/main.js`  (48.5KB)
+### `js/main.js`  (51.4KB)
 ```
 'use strict';
 
@@ -447,6 +447,21 @@ const WEAPONS = {
     muzzleOffset: CONFIG.weaponMuzzleOffset,
     magazineSize: 30,
     reloadTime: 1.5,
+  },
+  // 🆕 Тяжёлый пулемёт — высокий темп, большой барабан, долгая перезарядка
+  heavyMG: {
+    name: 'Пулемёт',
+    fireRate: 15,
+    damage: 5,
+    bulletSpeed: 380,
+    spread: 0.15,
+    pellets: 1,
+    bulletLife: 0.85,
+    bulletSize: 3,
+    color: '#ff9933',
+    muzzleOffset: CONFIG.weaponMuzzleOffset,
+    magazineSize: 100,
+    reloadTime: 2.8,
   },
 };
 
@@ -562,32 +577,7 @@ class Weapon {
 
     for (let i = 0; i < this.pellets; i++) {
       const a = angle + (Math.random() - 0.5) * this.spread;
-      bullets.push(new Bullet(
-        mx, my,
-        Math.cos(a) * this.bulletSpeed,
-        Math.sin(a) * this.bulletSpeed,
-        this.damage,
-        owner,
-        this.bulletLife,
-        this.bulletSize,
-        this.color
-      ));
-    }
-
-    if (this.ammo <= 0) {
-      this.startReload();
-    }
-...[пропущено 1334 строк]...
-    }
-  }
-
-  renderMuzzleFlash(ctx) {
-    if (this.muzzleFlash <= 0) return;
-    if (this.player.isDead) return;
-
-    const angle = this.player.angle;
-    const dist = this.weapon.muzzleOffset;
-    const mx = this.player.x + Math.cos(angle) * dist;
+...[пропущено 1426 строк]...
     const my = this.player.y + Math.sin(angle) * dist;
 
     ctx.fillStyle = 'rgba(255, 221, 85, 0.55)';
@@ -630,46 +620,56 @@ class Weapon {
     ctx.fillText(`${Math.max(0, Math.round(hp))}/${maxHp}`, barX + 2, barY + 1);
   }
 
+  // 🆕 Отрисовка двух слотов оружия
   renderWeaponBar(ctx) {
-    const barX = 6;
-    const barY = 56;
-    const barW = 120;
-    const barH = 22;
-
-    const w = this.weapon;
-
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-    ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
-
-    ctx.font = '8px monospace';
     ctx.textBaseline = 'top';
 
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#cfd3dc';
-    ctx.fillText(w.name, barX + 3, barY + 3);
+    for (let i = 0; i < this.weaponOrder.length; i++) {
+      const key = this.weaponOrder[i];
+      const w = this.weapons[key];
+      const isActive = key === this.currentWeaponKey;
+      const r = this._getWeaponSlotRect(i);
+      const { x, y, w: slotW, h: slotH } = r;
 
-    ctx.textAlign = 'right';
-    if (w.reloading) {
-      ctx.fillStyle = '#e8b44a';
-      ctx.fillText('RELOADING', barX + barW - 3, barY + 3);
-    } else {
-      const low = w.ammo <= w.magazineSize * 0.25;
-      ctx.fillStyle = w.ammo === 0 ? '#d24a4a'
-                    : low         ? '#e8b44a'
-                    :               '#cfd3dc';
-      ctx.fillText(`${w.ammo}/${w.magazineSize}`, barX + barW - 3, barY + 3);
-    }
-    ctx.textAlign = 'left';
+      // Фон слота
+      ctx.fillStyle = isActive ? 'rgba(30, 25, 15, 0.85)' : 'rgba(0, 0, 0, 0.65)';
+      ctx.fillRect(x, y, slotW, slotH);
 
-    if (w.reloading) {
-      const prog = w.getReloadProgress();
-      ctx.fillStyle = '#3a1a1a';
-      ctx.fillRect(barX + 2, barY + 13, barW - 4, 4);
-      ctx.fillStyle = '#e8b44a';
-      ctx.fillRect(barX + 2, barY + 13, Math.round((barW - 4) * prog), 4);
-    } else {
-      ctx.fillStyle = '#8a90a0';
-      ctx.fillText(`RATE ${w.fireRate}/s`, barX + 3, barY + 13);
+      // Рамка (активный — янтарный, неактивный — серый)
+      ctx.strokeStyle = isActive ? '#e8b44a' : '#3d4653';
+      ctx.lineWidth = isActive ? 1.5 : 1;
+      ctx.strokeRect(x - 0.5, y - 0.5, slotW + 1, slotH + 1);
+
+      // Номер слота
+      ctx.textAlign = 'left';
+      ctx.font = 'bold 8px monospace';
+      ctx.fillStyle = isActive ? '#e8b44a' : '#5a5f6a';
+      ctx.fillText(`${i + 1}`, x + 3, y + 3);
+
+      // Название
+      ctx.font = '7px monospace';
+      ctx.fillStyle = isActive ? '#fff6d0' : '#8a90a0';
+      ctx.fillText(w.name.slice(0, 10), x + 12, y + 3);
+
+      // Патроны / перезарядка
+      ctx.textAlign = 'right';
+      if (w.reloading) {
+        ctx.fillStyle = '#e8b44a';
+        ctx.fillText('RLD', x + slotW - 3, y + 13);
+
+        const prog = w.getReloadProgress();
+        ctx.fillStyle = '#3a1a1a';
+        ctx.fillRect(x + 2, y + slotH - 5, slotW - 4, 3);
+        ctx.fillStyle = '#e8b44a';
+        ctx.fillRect(x + 2, y + slotH - 5, Math.round((slotW - 4) * prog), 3);
+      } else {
+        const low = w.ammo <= w.magazineSize * 0.25;
+        ctx.fillStyle = w.ammo === 0  ? '#d24a4a'
+                      : low           ? '#e8b44a'
+                      : (isActive     ? '#cfd3dc' : '#8a90a0');
+        ctx.fillText(`${w.ammo}/${w.magazineSize}`, x + slotW - 3, y + 13);
+      }
+      ctx.textAlign = 'left';
     }
   }
 
@@ -715,7 +715,7 @@ class Weapon {
 
     ctx.fillText(`POS ${Math.round(this.player.x)},${Math.round(this.player.y)}`, 6, 6);
     ctx.fillText(`CAM ${Math.round(this.camera.x)},${Math.round(this.camera.y)}`, 6, 16);
-    ctx.fillText(`H=dmg J=heal K=kill P=reset R=reload`, 6, 26);
+    ctx.fillText(`1/2/Q — оружие  R — перезарядка`, 6, 26);
   }
 
   renderDeathOverlay(ctx) {
@@ -1143,7 +1143,7 @@ html, body {
 
 - Файлов кода: **8**
 - Всего описаний проекта: **1**
-- Включено кода: **67.1KB**
+- Включено кода: **70.0KB**
 
 ---
 
