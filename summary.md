@@ -1,6 +1,6 @@
 # Сводка проекта `Mech Arena`
 
-_Сгенерировано: 2026-12-30 15:40_
+_Сгенерировано: 2026-12-30 15:45_
 _Путь: `D:\Новая папка\gamedev\Mech Arena`_
 
 ## 1. Описание проекта
@@ -80,7 +80,7 @@ Mech Arena/
 │   ├── core-plugins.json  (666.0B)
 │   └── workspace.json  (5.3KB)
 ├── js/
-│   └── main.js  (54.2KB)
+│   └── main.js  (56.9KB)
 ├── .gitattributes  (66.0B)
 ├── .gitignore  (26.0B)
 ├── index.html  (1.0KB)
@@ -375,7 +375,7 @@ Mech Arena/
 </html>
 ```
 
-### `js/main.js`  (54.2KB)
+### `js/main.js`  (56.9KB)
 ```
 'use strict';
 
@@ -478,7 +478,7 @@ const WEAPONS = {
     magazineSize: 5,
     reloadTime: 2.0,
   },
-  // 🆕 Лазер — пробивает противников насквозь, оставляет светящийся след
+  // Лазер — пробивает противников насквозь, оставляет светящийся след
   laser: {
     name: 'Laser',
     fireRate: 6,
@@ -577,90 +577,7 @@ class Weapon {
     this.bulletSize = config.bulletSize || 3;
     this.color = config.color || '#ffdd55';
     this.muzzleOffset = config.muzzleOffset || 8;
-...[пропущено 1507 строк]...
-    const my = this.player.y + Math.sin(angle) * dist;
-
-    ctx.fillStyle = 'rgba(255, 221, 85, 0.55)';
-    ctx.fillRect(mx - 4, my - 4, 8, 8);
-    ctx.fillStyle = '#fff6d0';
-    ctx.fillRect(mx - 2, my - 2, 4, 4);
-  }
-
-  renderHealthBar(ctx) {
-    const barX = 6;
-    const barY = 42;
-    const barW = 120;
-    const barH = 10;
-
-    const hp = this.player.hp;
-    const maxHp = this.player.maxHp;
-    const ratio = maxHp > 0 ? hp / maxHp : 0;
-
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-    ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
-
-    ctx.fillStyle = '#3a1a1a';
-    ctx.fillRect(barX, barY, barW, barH);
-
-    let fillColor;
-    if (ratio > 0.6)      fillColor = '#4ec36b';
-    else if (ratio > 0.3) fillColor = '#e8b44a';
-    else                  fillColor = '#d24a4a';
-
-    ctx.fillStyle = fillColor;
-    ctx.fillRect(barX, barY, Math.round(barW * ratio), barH);
-
-    ctx.strokeStyle = '#0d0d12';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(barX - 0.5, barY - 0.5, barW + 1, barH + 1);
-
-    ctx.fillStyle = '#fff6d0';
-    ctx.font = '8px monospace';
-    ctx.textBaseline = 'top';
-    ctx.fillText(`${Math.max(0, Math.round(hp))}/${maxHp}`, barX + 2, barY + 1);
-  }
-
-  // Отрисовка слотов оружия (теперь 4 слота)
-  renderWeaponBar(ctx) {
-    ctx.textBaseline = 'top';
-
-    for (let i = 0; i < this.weaponOrder.length; i++) {
-      const key = this.weaponOrder[i];
-      const w = this.weapons[key];
-      const isActive = key === this.currentWeaponKey;
-      const r = this._getWeaponSlotRect(i);
-      const { x, y, w: slotW, h: slotH } = r;
-
-      // Фон слота
-      ctx.fillStyle = isActive ? 'rgba(30, 25, 15, 0.85)' : 'rgba(0, 0, 0, 0.65)';
-      ctx.fillRect(x, y, slotW, slotH);
-
-      // Рамка (активный — янтарный, неактивный — серый)
-      ctx.strokeStyle = isActive ? '#e8b44a' : '#3d4653';
-      ctx.lineWidth = isActive ? 1.5 : 1;
-      ctx.strokeRect(x - 0.5, y - 0.5, slotW + 1, slotH + 1);
-
-      // Номер слота
-      ctx.textAlign = 'left';
-      ctx.font = 'bold 8px monospace';
-      ctx.fillStyle = isActive ? '#e8b44a' : '#5a5f6a';
-      ctx.fillText(`${i + 1}`, x + 3, y + 3);
-
-      // Название
-      ctx.font = '7px monospace';
-      ctx.fillStyle = isActive ? '#fff6d0' : '#8a90a0';
-      ctx.fillText(w.name.slice(0, 10), x + 12, y + 3);
-
-      // Патроны / перезарядка
-      ctx.textAlign = 'right';
-      if (w.reloading) {
-        ctx.fillStyle = '#e8b44a';
-        ctx.fillText('RLD', x + slotW - 3, y + 13);
-
-        const prog = w.getReloadProgress();
-        ctx.fillStyle = '#3a1a1a';
-        ctx.fillRect(x + 2, y + slotH - 5, slotW - 4, 3);
-        ctx.fillStyle = '#e8b44a';
+...[пропущено 1591 строк]...
         ctx.fillRect(x + 2, y + slotH - 5, Math.round((slotW - 4) * prog), 3);
       } else {
         const low = w.ammo <= w.magazineSize * 0.25;
@@ -671,6 +588,89 @@ class Weapon {
       }
       ctx.textAlign = 'left';
     }
+  }
+
+  // ============================================================
+  //  🆕 ПАНЕЛЬ ХАРАКТЕРИСТИК АКТИВНОГО ОРУЖИЯ
+  // ============================================================
+  renderWeaponStats(ctx) {
+    const w = this.weapon;
+
+    const panelW  = 140;
+    const panelX  = CONFIG.baseWidth - panelW - 6;
+    const panelY  = 6;
+    const rowH    = 9;
+    const headerH = 12;
+
+    // Строки характеристик
+    const rows = [];
+    rows.push(['УРОН',        String(w.damage)]);
+    rows.push(['ТЕМП',        w.fireRate.toFixed(1) + '/с']);
+    rows.push(['МАГАЗИН',     String(w.magazineSize)]);
+    rows.push(['ПЕРЕЗАРЯДКА', w.reloadTime.toFixed(1) + 'с']);
+
+    if (w.pellets > 1) {
+      rows.push(['ДРОБЬ', w.pellets + '×']);
+    }
+    if (w.pierce) {
+      rows.push(['ПРОБИТИЕ', '∞']);
+    }
+
+    if (w.spread > 0) {
+      const deg = Math.round(w.spread * 180 / Math.PI);
+      rows.push(['РАЗБРОС', deg + '°']);
+    } else {
+      rows.push(['РАЗБРОС', '—']);
+    }
+
+    const panelH = headerH + rows.length * rowH + 6;
+
+    // Фон панели
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+    ctx.fillRect(panelX, panelY, panelW, panelH);
+
+    // Внешняя рамка
+    ctx.strokeStyle = '#3d4653';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(panelX + 0.5, panelY + 0.5, panelW - 1, panelH - 1);
+
+    // Шапка
+    ctx.fillStyle = 'rgba(30, 25, 15, 0.85)';
+    ctx.fillRect(panelX + 1, panelY + 1, panelW - 2, headerH - 1);
+
+    // Цветная точка-индикатор в цвет оружия
+    ctx.fillStyle = w.color;
+    ctx.fillRect(panelX + 5, panelY + 4, 3, 3);
+
+    // Название оружия
+    ctx.fillStyle = w.color;
+    ctx.font = 'bold 8px monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(w.name.toUpperCase(), panelX + 11, panelY + 3);
+
+    // Разделитель
+    ctx.fillStyle = '#3d4653';
+    ctx.fillRect(panelX + 1, panelY + headerH, panelW - 2, 1);
+
+    // Строки
+    ctx.font = '7px monospace';
+    for (let i = 0; i < rows.length; i++) {
+      const ry = panelY + headerH + 3 + i * rowH;
+      const label = rows[i][0];
+      const value = rows[i][1];
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#8a90a0';
+      ctx.fillText(label, panelX + 6, ry);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#fff6d0';
+      ctx.fillText(value, panelX + panelW - 6, ry);
+    }
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
   }
 
   renderJoystick(ctx) {
@@ -1143,7 +1143,7 @@ html, body {
 
 - Файлов кода: **8**
 - Всего описаний проекта: **1**
-- Включено кода: **72.8KB**
+- Включено кода: **75.5KB**
 
 ---
 

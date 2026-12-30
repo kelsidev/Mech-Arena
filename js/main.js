@@ -99,7 +99,7 @@ const WEAPONS = {
     magazineSize: 5,
     reloadTime: 2.0,
   },
-  // 🆕 Лазер — пробивает противников насквозь, оставляет светящийся след
+  // Лазер — пробивает противников насквозь, оставляет светящийся след
   laser: {
     name: 'Laser',
     fireRate: 6,
@@ -1642,6 +1642,7 @@ class Game {
     this.renderHUD(ctx);
     this.renderHealthBar(ctx);
     this.renderWeaponBar(ctx);
+    this.renderWeaponStats(ctx);   // 🆕 панель характеристик
     this.renderJoystick(ctx);
     if (this.player.isDead) this.renderDeathOverlay(ctx);
   }
@@ -1747,7 +1748,7 @@ class Game {
     ctx.fillText(`${Math.max(0, Math.round(hp))}/${maxHp}`, barX + 2, barY + 1);
   }
 
-  // Отрисовка слотов оружия (теперь 4 слота)
+  // Отрисовка слотов оружия (4 слота)
   renderWeaponBar(ctx) {
     ctx.textBaseline = 'top';
 
@@ -1798,6 +1799,89 @@ class Game {
       }
       ctx.textAlign = 'left';
     }
+  }
+
+  // ============================================================
+  //  🆕 ПАНЕЛЬ ХАРАКТЕРИСТИК АКТИВНОГО ОРУЖИЯ
+  // ============================================================
+  renderWeaponStats(ctx) {
+    const w = this.weapon;
+
+    const panelW  = 140;
+    const panelX  = CONFIG.baseWidth - panelW - 6;
+    const panelY  = 6;
+    const rowH    = 9;
+    const headerH = 12;
+
+    // Строки характеристик
+    const rows = [];
+    rows.push(['УРОН',        String(w.damage)]);
+    rows.push(['ТЕМП',        w.fireRate.toFixed(1) + '/с']);
+    rows.push(['МАГАЗИН',     String(w.magazineSize)]);
+    rows.push(['ПЕРЕЗАРЯДКА', w.reloadTime.toFixed(1) + 'с']);
+
+    if (w.pellets > 1) {
+      rows.push(['ДРОБЬ', w.pellets + '×']);
+    }
+    if (w.pierce) {
+      rows.push(['ПРОБИТИЕ', '∞']);
+    }
+
+    if (w.spread > 0) {
+      const deg = Math.round(w.spread * 180 / Math.PI);
+      rows.push(['РАЗБРОС', deg + '°']);
+    } else {
+      rows.push(['РАЗБРОС', '—']);
+    }
+
+    const panelH = headerH + rows.length * rowH + 6;
+
+    // Фон панели
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+    ctx.fillRect(panelX, panelY, panelW, panelH);
+
+    // Внешняя рамка
+    ctx.strokeStyle = '#3d4653';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(panelX + 0.5, panelY + 0.5, panelW - 1, panelH - 1);
+
+    // Шапка
+    ctx.fillStyle = 'rgba(30, 25, 15, 0.85)';
+    ctx.fillRect(panelX + 1, panelY + 1, panelW - 2, headerH - 1);
+
+    // Цветная точка-индикатор в цвет оружия
+    ctx.fillStyle = w.color;
+    ctx.fillRect(panelX + 5, panelY + 4, 3, 3);
+
+    // Название оружия
+    ctx.fillStyle = w.color;
+    ctx.font = 'bold 8px monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(w.name.toUpperCase(), panelX + 11, panelY + 3);
+
+    // Разделитель
+    ctx.fillStyle = '#3d4653';
+    ctx.fillRect(panelX + 1, panelY + headerH, panelW - 2, 1);
+
+    // Строки
+    ctx.font = '7px monospace';
+    for (let i = 0; i < rows.length; i++) {
+      const ry = panelY + headerH + 3 + i * rowH;
+      const label = rows[i][0];
+      const value = rows[i][1];
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#8a90a0';
+      ctx.fillText(label, panelX + 6, ry);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#fff6d0';
+      ctx.fillText(value, panelX + panelW - 6, ry);
+    }
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
   }
 
   renderJoystick(ctx) {
