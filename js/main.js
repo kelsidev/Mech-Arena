@@ -57,17 +57,17 @@ const CANNON_OFFSETS = [
 const WEAPONS = {
   machineGun: {
     name: 'Machine Gun',
-    fireRate: 10,          // выстрелов/сек  ← скорострельность
+    fireRate: 10,
     damage: 5,
     bulletSpeed: 420,
-    spread: 0.06,          // радиан (~3.4°)
+    spread: 0.06,
     pellets: 1,
     bulletLife: 1.0,
     bulletSize: 3,
     color: '#ffdd55',
     muzzleOffset: CONFIG.weaponMuzzleOffset,
-    magazineSize: 30,      // патронов в магазине
-    reloadTime: 1.5,       // секунд на перезарядку
+    magazineSize: 30,
+    reloadTime: 1.5,
   },
 };
 
@@ -78,7 +78,7 @@ class Bullet {
     this.vx = vx;
     this.vy = vy;
     this.damage = damage;
-    this.owner = owner;     // 'player' | 'enemy'
+    this.owner = owner;
     this.life = life;
     this.size = size;
     this.color = color;
@@ -90,7 +90,6 @@ class Bullet {
     this.y += this.vy * dt;
     this.life -= dt;
 
-    // Коллизия со стенами (стены = 1 тайл по периметру)
     const wt = CONFIG.wallThickness;
     if (this.x < wt || this.x > world.width - wt ||
         this.y < wt || this.y > world.height - wt) {
@@ -106,11 +105,9 @@ class Bullet {
     const x = Math.round(this.x);
     const y = Math.round(this.y);
 
-    // Тело пули
     ctx.fillStyle = this.color;
     ctx.fillRect(x - half, y - half, this.size, this.size);
 
-    // Блик
     ctx.fillStyle = '#fff6d0';
     ctx.fillRect(x - 1, y - 1, 2, 2);
   }
@@ -129,12 +126,11 @@ class Weapon {
     this.color = config.color || '#ffdd55';
     this.muzzleOffset = config.muzzleOffset || 8;
 
-    // --- Перезарядка / магазин ---
     this.magazineSize = config.magazineSize || 30;
     this.reloadTime = config.reloadTime || 1.5;
-    this.ammo = this.magazineSize;   // текущие патроны в магазине
+    this.ammo = this.magazineSize;
     this.reloading = false;
-    this.reloadTimer = 0;            // остаток времени перезарядки, сек
+    this.reloadTimer = 0;
 
     this.cooldown = 0;
   }
@@ -156,13 +152,11 @@ class Weapon {
     return this.cooldown <= 0 && !this.reloading && this.ammo > 0;
   }
 
-  // Прогресс перезарядки 0..1 (для прогресс-бара)
   getReloadProgress() {
     if (!this.reloading) return 0;
     return 1 - this.reloadTimer / this.reloadTime;
   }
 
-  // Запуск перезарядки. Возвращает true, если она действительно началась.
   startReload() {
     if (this.reloading) return false;
     if (this.ammo >= this.magazineSize) return false;
@@ -178,7 +172,6 @@ class Weapon {
     this.ammo = this.magazineSize;
   }
 
-  // Возвращает true, если выстрел произведён
   fire(x, y, angle, owner, bullets) {
     if (!this.canFire()) return false;
 
@@ -202,12 +195,200 @@ class Weapon {
       ));
     }
 
-    // Авто-перезарядка при опустошении магазина
     if (this.ammo <= 0) {
       this.startReload();
     }
 
     return true;
+  }
+}
+
+// ============================================================
+//  ЗВУК (процедурный, Web Audio API)
+// ============================================================
+class SoundManager {
+  constructor() {
+    this.ctx = null;
+    this.masterGain = null;
+    this.initialized = false;
+    this.enabled = true;
+    this.noiseBuffer = null;
+
+    // Разблокировка аудио — первый пользовательский жест
+    const unlock = () => this.init();
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown',     unlock, { once: true });
+  }
+
+  init() {
+    if (this.initialized) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      this.ctx = new AudioCtx();
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = 0.7;
+      this.masterGain.connect(this.ctx.destination);
+      this.initialized = true;
+      this._resume();
+    } catch (e) {
+      console.warn('Sound disabled:', e);
+    }
+  }
+
+  _resume() {
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+  }
+
+  // Кэшированный буфер белого шума (1 сек)
+  _getNoise() {
+    if (this.noiseBuffer) return this.noiseBuffer;
+    const sr = this.ctx.sampleRate;
+    const length = sr;
+    const buffer = this.ctx.createBuffer(1, length, sr);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    this.noiseBuffer = buffer;
+    return buffer;
+  }
+
+  _playNoise(t, duration, gainValue, filterType, freqStart, freqEnd, q = 1) {
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this._getNoise();
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = filterType;
+    filter.frequency.setValueAtTime(freqStart, t);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), t + duration);
+    if (filterType === 'bandpass') filter.Q.value = q;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(gainValue, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+
+    const maxOffset = Math.max(0, this._getNoise().duration - duration);
+    const offset = Math.random() * maxOffset;
+    noise.start(t, offset, duration);
+    noise.stop(t + duration + 0.01);
+  }
+
+  _playTone(t, type, freqStart, freqEnd, duration, gainValue) {
+    const osc = this.ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freqStart, t);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), t + duration);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(gainValue, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+
+    osc.start(t);
+    osc.stop(t + duration + 0.01);
+  }
+
+  // --------------------------------------------------------
+  //  ВЫСТРЕЛ: щелчок + низкий толчок
+  // --------------------------------------------------------
+  playShoot() {
+    if (!this.enabled) return;
+    this.init();
+    if (!this.ctx) return;
+    this._resume();
+    const t = this.ctx.currentTime;
+
+    // Высокочастотный щелчок
+    this._playNoise(t, 0.05, 0.45, 'bandpass', 2200, 700, 1.2);
+
+    // Низкий толчок (с небольшим разбросом частоты)
+    const baseFreq = 150 + Math.random() * 30;
+    this._playTone(t, 'square', baseFreq, 50, 0.06, 0.18);
+  }
+
+  // --------------------------------------------------------
+  //  ПОПАДАНИЕ: металлический «дзынь»
+  // --------------------------------------------------------
+  playHit() {
+    if (!this.enabled) return;
+    this.init();
+    if (!this.ctx) return;
+    this._resume();
+    const t = this.ctx.currentTime;
+
+    const baseFreq = 900 + Math.random() * 400;
+    this._playTone(t, 'triangle', baseFreq, 300, 0.055, 0.3);
+
+    // Короткий шумовой щелчок поверх
+    this._playNoise(t, 0.03, 0.15, 'highpass', 2500, 2500);
+  }
+
+  // --------------------------------------------------------
+  //  УНИЧТОЖЕНИЕ ВРАГА: взрыв
+  // --------------------------------------------------------
+  playExplosion() {
+    if (!this.enabled) return;
+    this.init();
+    if (!this.ctx) return;
+    this._resume();
+    const t = this.ctx.currentTime;
+
+    // Низкий гул
+    this._playTone(t, 'sine', 90, 30, 0.45, 0.55);
+
+    // Шумовой «треск»
+    this._playNoise(t, 0.5, 0.55, 'lowpass', 2500, 200);
+
+    // Высокий резкий выброс
+    this._playNoise(t, 0.15, 0.35, 'highpass', 1800, 600);
+  }
+
+  // --------------------------------------------------------
+  //  УРОН ИГРОКУ: короткий «удар»
+  // --------------------------------------------------------
+  playPlayerHit() {
+    if (!this.enabled) return;
+    this.init();
+    if (!this.ctx) return;
+    this._resume();
+    const t = this.ctx.currentTime;
+
+    this._playTone(t, 'sawtooth', 220, 70, 0.16, 0.45);
+
+    // Металлический призвук
+    this._playNoise(t, 0.08, 0.2, 'bandpass', 1200, 400, 1.5);
+  }
+
+  // --------------------------------------------------------
+  //  СМЕРТЬ ИГРОКА: усиленный взрыв
+  // --------------------------------------------------------
+  playPlayerDeath() {
+    if (!this.enabled) return;
+    this.init();
+    if (!this.ctx) return;
+    this._resume();
+    const t = this.ctx.currentTime;
+
+    // Мощный низкий гул
+    this._playTone(t, 'sine', 70, 25, 0.75, 0.75);
+
+    // Основной шум
+    this._playNoise(t, 0.8, 0.7, 'lowpass', 3500, 150);
+
+    // Высокий треск в начале
+    this._playNoise(t, 0.25, 0.45, 'highpass', 1600, 600);
+
+    // Дополнительный «догоняющий» гул
+    this._playTone(t + 0.12, 'sine', 55, 20, 0.6, 0.5);
   }
 }
 
@@ -271,10 +452,8 @@ class InputManager {
     this.keys = new Set();
     this.pointers = new Map();
 
-    // Клавиши, срабатывающие по нажатию (edge-triggered)
     this.justPressed = new Set();
 
-    // --- Мышь (прицеливание и стрельба на десктопе) ---
     this.mouseScreenX = 0;
     this.mouseScreenY = 0;
     this.mouseEverMoved = false;
@@ -297,7 +476,6 @@ class InputManager {
     });
 
     window.addEventListener('pointerdown', (e) => {
-      // Мышь НЕ создаёт джойстик — только отслеживаем ЛКМ
       if (e.pointerType === 'mouse') {
         if (e.button === 0) this.mouseLeftDown = true;
         return;
@@ -430,11 +608,8 @@ class InputManager {
   isFiring() {
     const aimJoy = this.getAimJoystick();
     if (aimJoy && aimJoy.magnitude > 0) return true;
-
     if (this.hasMouseAim() && this.mouseLeftDown) return true;
-
     if (this.keys.has('Space')) return true;
-
     return false;
   }
 }
@@ -574,12 +749,10 @@ class Enemy {
     this.hp = this.maxHp;
     this.hitFlash = 0;
 
-    // Контактный урон
     this.contactDamage = 10;
     this.attackCooldown = 0;
     this.attackCooldownDuration = 0.5;
 
-    // Состояние движения
     this.moving = false;
     this.bobPhase = 0;
 
@@ -642,7 +815,6 @@ class Enemy {
         } else if (this.attackCooldown <= 0) {
           const dealt = player.takeDamage(this.contactDamage);
           if (dealt && effects) {
-            // Искры от врага летят в сторону игрока
             effects.spawnPlayerHit(player.x, player.y, this.angle + Math.PI);
           }
           this.attackCooldown = this.attackCooldownDuration;
@@ -811,23 +983,17 @@ class EffectsManager {
     this.particles = [];
     this.rings = [];
 
-    // Тряска экрана
     this.shakeAmount = 0;
     this.shakeDuration = 0.001;
     this.shakeTime = 0;
   }
 
   _addParticle(x, y, opts) {
-    // Мягкий лимит, чтобы не распухнуть на слабых устройствах
     if (this.particles.length > 900) return;
     this.particles.push(new Particle(x, y, opts));
   }
 
-  // --------------------------------------------------------
-  //  Дульная вспышка: искры + дымок из ствола
-  // --------------------------------------------------------
   spawnMuzzle(x, y, angle) {
-    // Яркие искры
     for (let i = 0; i < 4; i++) {
       const a = angle + (Math.random() - 0.5) * 0.7;
       const speed = 90 + Math.random() * 130;
@@ -841,7 +1007,6 @@ class EffectsManager {
         glow: true,
       });
     }
-    // Дымные «пуфы»
     for (let i = 0; i < 2; i++) {
       const a = angle + (Math.random() - 0.5) * 1.0;
       const speed = 25 + Math.random() * 30;
@@ -856,11 +1021,7 @@ class EffectsManager {
     }
   }
 
-  // --------------------------------------------------------
-  //  Искры попадания пули во врага
-  // --------------------------------------------------------
   spawnHitSpark(x, y, hitAngle) {
-    // Веер искр назад от направления пули
     const count = 6;
     for (let i = 0; i < count; i++) {
       const a = hitAngle + Math.PI + (Math.random() - 0.5) * 1.4;
@@ -875,9 +1036,7 @@ class EffectsManager {
         glow: true,
       });
     }
-    // Маленькая вспышка на месте попадания
     this.rings.push(new Shockwave(x, y, 9, 0.12, '#ffdd88'));
-    // Яркая точка в центре (ощущение удара)
     this._addParticle(x, y, {
       vx: 0, vy: 0,
       life: 0.08,
@@ -887,11 +1046,7 @@ class EffectsManager {
     });
   }
 
-  // --------------------------------------------------------
-  //  Взрыв: обломки, огонь, дым, ударные волны, тряска
-  // --------------------------------------------------------
   spawnExplosion(x, y, scale = 1) {
-    // 1) Тёмные обломки — разлетаются и падают
     const debrisCount = Math.round(12 * scale);
     for (let i = 0; i < debrisCount; i++) {
       const a = Math.random() * Math.PI * 2;
@@ -907,7 +1062,6 @@ class EffectsManager {
       });
     }
 
-    // 2) Огненные искры — яркие, быстрые
     const sparkCount = Math.round(18 * scale);
     for (let i = 0; i < sparkCount; i++) {
       const a = Math.random() * Math.PI * 2;
@@ -924,7 +1078,6 @@ class EffectsManager {
       });
     }
 
-    // 3) Дым — медленные клубы
     const smokeCount = Math.round(6 * scale);
     for (let i = 0; i < smokeCount; i++) {
       const a = Math.random() * Math.PI * 2;
@@ -939,17 +1092,12 @@ class EffectsManager {
       });
     }
 
-    // 4) Ударные волны
     this.rings.push(new Shockwave(x, y, 24 * scale, 0.35, '#ffdd88'));
     this.rings.push(new Shockwave(x, y, 16 * scale, 0.25, '#ffffff'));
 
-    // 5) Тряска
     this.addShake(6 * scale, 0.35);
   }
 
-  // --------------------------------------------------------
-  //  Игрок получил урон
-  // --------------------------------------------------------
   spawnPlayerHit(x, y, angle) {
     for (let i = 0; i < 8; i++) {
       const a = angle + (Math.random() - 0.5) * 2.2;
@@ -968,12 +1116,8 @@ class EffectsManager {
     this.addShake(3, 0.15);
   }
 
-  // --------------------------------------------------------
-  //  Смерть игрока — крупный красно-оранжевый взрыв
-  // --------------------------------------------------------
   spawnPlayerDeath(x, y) {
     this.spawnExplosion(x, y, 1.5);
-    // Дополнительная «кровавая» волна
     for (let i = 0; i < 20; i++) {
       const a = Math.random() * Math.PI * 2;
       const speed = 100 + Math.random() * 220;
@@ -991,9 +1135,6 @@ class EffectsManager {
     this.addShake(9, 0.55);
   }
 
-  // --------------------------------------------------------
-  //  Тряска экрана
-  // --------------------------------------------------------
   addShake(amount, duration) {
     if (amount >= this.shakeAmount || this.shakeTime <= 0) {
       this.shakeAmount = amount;
@@ -1002,9 +1143,6 @@ class EffectsManager {
     }
   }
 
-  // --------------------------------------------------------
-  //  Обновление
-  // --------------------------------------------------------
   update(dt) {
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
@@ -1032,11 +1170,7 @@ class EffectsManager {
     };
   }
 
-  // --------------------------------------------------------
-  //  Рендер
-  // --------------------------------------------------------
   render(ctx) {
-    // Кольца под частицами
     for (const r of this.rings) r.render(ctx);
     for (const p of this.particles) p.render(ctx);
   }
@@ -1046,9 +1180,10 @@ class EffectsManager {
 //  ИГРА
 // ============================================================
 class Game {
-  constructor(screen, input) {
+  constructor(screen, input, sound) {
     this.screen = screen;
     this.input = input;
+    this.sound = sound;
 
     this.world = {
       width:  CONFIG.arenaCols * CONFIG.tileSize,
@@ -1058,16 +1193,13 @@ class Game {
     this.player = new Player(this.world.width / 2, this.world.height / 2);
     this.camera = { x: 0, y: 0 };
 
-    // Оружие и пули
     this.weapon = new Weapon(WEAPONS.machineGun);
     this.bullets = [];
     this.muzzleFlash = 0;
 
-    // Противники
     this.enemies = [];
     this.enemies.push(new Enemy(this.player.x + 100, this.player.y));
 
-    // Эффекты
     this.effects = new EffectsManager();
 
     this.deathTimer = 0;
@@ -1086,24 +1218,20 @@ class Game {
   }
 
   update(dt) {
-    // --- Снимок состояния игрока для детекции урона/смерти ---
     const playerHpBefore = this.player.hp;
     const wasPlayerDead = this.player.isDead;
 
-    // --- Debug-клавиши ---
     if (this.input.wasPressed('KeyH')) this.player.takeDamage(10);
     if (this.input.wasPressed('KeyJ')) this.player.heal(10);
     if (this.input.wasPressed('KeyK')) this.player.takeDamage(this.player.maxHp);
     if (this.input.wasPressed('KeyP')) this.respawn();
 
-    // --- Ручная перезарядка (R или E) ---
     if (this.input.wasPressed('KeyR') || this.input.wasPressed('KeyE')) {
       if (!this.player.isDead) {
         this.weapon.startReload();
       }
     }
 
-    // --- Смерть / респавн ---
     if (this.player.isDead) {
       this.deathTimer += dt;
       if (this.deathTimer >= CONFIG.respawnDelay) {
@@ -1113,52 +1241,42 @@ class Game {
       this.deathTimer = 0;
     }
 
-    // --- Оружие: тик кулдауна + тик перезарядки ---
     this.weapon.update(dt);
 
-    // --- Прицел ---
     this.player.setAimAngle(this._computeAimAngle());
 
-    // --- Игрок ---
     this.player.update(dt, this.input, this.world);
 
-    // --- Противники ---
     this._updateEnemies(dt);
 
-    // --- Разрешение перекрытия игрока с противниками ---
     this._resolvePlayerEnemyOverlap();
 
-    // --- Стрельба ---
     this._updateShooting();
 
-    // --- Пули ---
     this._updateBullets(dt);
 
-    // --- Вспышка ---
     if (this.muzzleFlash > 0) {
       this.muzzleFlash = Math.max(0, this.muzzleFlash - dt);
     }
 
-    // --- Камера ---
     const viewW = CONFIG.baseWidth;
     const viewH = CONFIG.baseHeight;
     this.camera.x = clamp(this.player.x - viewW / 2, 0, this.world.width  - viewW);
     this.camera.y = clamp(this.player.y - viewH / 2, 0, this.world.height - viewH);
 
-    // --- Реакция на урон/смерть игрока ---
+    // --- Реакция на урон/смерть игрока + звук ---
     const isNowDead = this.player.isDead;
     if (!wasPlayerDead && isNowDead) {
-      // Игрок только что погиб
       this.effects.spawnPlayerDeath(this.player.x, this.player.y);
+      this.sound.playPlayerDeath();
     } else if (!isNowDead && this.player.hp < playerHpBefore) {
-      // Игрок получил урон, но выжил
       this.effects.spawnPlayerHit(
         this.player.x, this.player.y,
         Math.random() * Math.PI * 2
       );
+      this.sound.playPlayerHit();
     }
 
-    // --- Эффекты ---
     this.effects.update(dt);
 
     this.input.endFrame();
@@ -1187,7 +1305,6 @@ class Game {
   _updateShooting() {
     if (this.player.isDead) return;
 
-    // Страховка: если магазин пуст, а перезарядка не идёт — запустить её.
     if (this.weapon.ammo <= 0 && !this.weapon.reloading) {
       this.weapon.startReload();
     }
@@ -1202,12 +1319,14 @@ class Game {
     if (fired) {
       this.muzzleFlash = 0.07;
 
-      // --- Частицы дульной вспышки ---
       const a = this.player.angle;
       const dist = this.weapon.muzzleOffset;
       const mx = this.player.x + Math.cos(a) * dist;
       const my = this.player.y + Math.sin(a) * dist;
       this.effects.spawnMuzzle(mx, my, a);
+
+      // 🔊 Звук выстрела
+      this.sound.playShoot();
     }
   }
 
@@ -1246,8 +1365,6 @@ class Game {
       e.clampToWorld(this.world);
     }
 
-    // Взрывы уже запущены в _updateBullets в момент смерти,
-    // здесь только убираем мёртвых из массива.
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       if (this.enemies[i].isDead) this.enemies.splice(i, 1);
     }
@@ -1301,13 +1418,16 @@ class Game {
           if (this._bulletHitsEnemy(b, e)) {
             e.takeDamage(b.damage);
 
-            // --- Искры в точке попадания ---
             const hitAngle = Math.atan2(b.vy, b.vx);
             this.effects.spawnHitSpark(b.x, b.y, hitAngle);
 
-            // --- Взрыв при уничтожении противника ---
+            // 🔊 Звук попадания
+            this.sound.playHit();
+
             if (e.isDead) {
               this.effects.spawnExplosion(e.x, e.y, 1);
+              // 🔊 Звук уничтожения врага
+              this.sound.playExplosion();
             }
 
             b.alive = false;
@@ -1339,12 +1459,10 @@ class Game {
     const viewW = CONFIG.baseWidth;
     const viewH = CONFIG.baseHeight;
 
-    // Тряска экрана
     const shake = this.effects.getShakeOffset();
     const camX = Math.round(clamp(this.camera.x + shake.x, 0, this.world.width  - viewW));
     const camY = Math.round(clamp(this.camera.y + shake.y, 0, this.world.height - viewH));
 
-    // Фон — цвет стен (чтобы не было чёрных полос при тряске у краёв)
     ctx.fillStyle = '#343944';
     ctx.fillRect(0, 0, viewW, viewH);
 
@@ -1354,7 +1472,7 @@ class Game {
     this.renderEnemies(ctx);
     this.player.render(ctx);
     this.renderBullets(ctx);
-    this.effects.render(ctx);        // частицы и ударные волны поверх сущностей
+    this.effects.render(ctx);
     this.renderMuzzleFlash(ctx);
     ctx.restore();
 
@@ -1466,9 +1584,6 @@ class Game {
     ctx.fillText(`${Math.max(0, Math.round(hp))}/${maxHp}`, barX + 2, barY + 1);
   }
 
-  // ============================================================
-  //  HUD ОРУЖИЯ: название, патроны, скорострельность, перезарядка
-  // ============================================================
   renderWeaponBar(ctx) {
     const barX = 6;
     const barY = 56;
@@ -1477,14 +1592,12 @@ class Game {
 
     const w = this.weapon;
 
-    // Фон
     ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
     ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
 
     ctx.font = '8px monospace';
     ctx.textBaseline = 'top';
 
-    // --- Строка 1: название слева, патроны (или RELOAD) справа ---
     ctx.textAlign = 'left';
     ctx.fillStyle = '#cfd3dc';
     ctx.fillText(w.name, barX + 3, barY + 3);
@@ -1502,7 +1615,6 @@ class Game {
     }
     ctx.textAlign = 'left';
 
-    // --- Строка 2: либо прогресс перезарядки, либо скорострельность ---
     if (w.reloading) {
       const prog = w.getReloadProgress();
       ctx.fillStyle = '#3a1a1a';
@@ -1615,7 +1727,8 @@ window.addEventListener('DOMContentLoaded', () => {
   const canvas = document.getElementById('game');
   const screen = new ScreenManager(canvas);
   const input  = new InputManager(screen);
-  const game   = new Game(screen, input);
+  const sound  = new SoundManager();
+  const game   = new Game(screen, input, sound);
 
-  window.__game = { screen, input, game, CONFIG, WEAPONS };
+  window.__game = { screen, input, game, sound, CONFIG, WEAPONS };
 });

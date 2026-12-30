@@ -1,6 +1,6 @@
 # Сводка проекта `Mech Arena`
 
-_Сгенерировано: 2026-12-30 15:23_
+_Сгенерировано: 2026-12-30 15:28_
 _Путь: `D:\Новая папка\gamedev\Mech Arena`_
 
 ## 1. Описание проекта
@@ -80,7 +80,7 @@ Mech Arena/
 │   ├── core-plugins.json  (666.0B)
 │   └── workspace.json  (5.3KB)
 ├── js/
-│   └── main.js  (47.6KB)
+│   └── main.js  (48.5KB)
 ├── .gitattributes  (66.0B)
 ├── .gitignore  (26.0B)
 ├── index.html  (1.0KB)
@@ -375,7 +375,7 @@ Mech Arena/
 </html>
 ```
 
-### `js/main.js`  (47.6KB)
+### `js/main.js`  (48.5KB)
 ```
 'use strict';
 
@@ -436,17 +436,17 @@ const CANNON_OFFSETS = [
 const WEAPONS = {
   machineGun: {
     name: 'Machine Gun',
-    fireRate: 10,          // выстрелов/сек  ← скорострельность
+    fireRate: 10,
     damage: 5,
     bulletSpeed: 420,
-    spread: 0.06,          // радиан (~3.4°)
+    spread: 0.06,
     pellets: 1,
     bulletLife: 1.0,
     bulletSize: 3,
     color: '#ffdd55',
     muzzleOffset: CONFIG.weaponMuzzleOffset,
-    magazineSize: 30,      // патронов в магазине
-    reloadTime: 1.5,       // секунд на перезарядку
+    magazineSize: 30,
+    reloadTime: 1.5,
   },
 };
 
@@ -457,7 +457,7 @@ class Bullet {
     this.vx = vx;
     this.vy = vy;
     this.damage = damage;
-    this.owner = owner;     // 'player' | 'enemy'
+    this.owner = owner;
     this.life = life;
     this.size = size;
     this.color = color;
@@ -469,7 +469,6 @@ class Bullet {
     this.y += this.vy * dt;
     this.life -= dt;
 
-    // Коллизия со стенами (стены = 1 тайл по периметру)
     const wt = CONFIG.wallThickness;
     if (this.x < wt || this.x > world.width - wt ||
         this.y < wt || this.y > world.height - wt) {
@@ -485,11 +484,9 @@ class Bullet {
     const x = Math.round(this.x);
     const y = Math.round(this.y);
 
-    // Тело пули
     ctx.fillStyle = this.color;
     ctx.fillRect(x - half, y - half, this.size, this.size);
 
-    // Блик
     ctx.fillStyle = '#fff6d0';
     ctx.fillRect(x - 1, y - 1, 2, 2);
   }
@@ -508,12 +505,11 @@ class Weapon {
     this.color = config.color || '#ffdd55';
     this.muzzleOffset = config.muzzleOffset || 8;
 
-    // --- Перезарядка / магазин ---
     this.magazineSize = config.magazineSize || 30;
     this.reloadTime = config.reloadTime || 1.5;
-    this.ammo = this.magazineSize;   // текущие патроны в магазине
+    this.ammo = this.magazineSize;
     this.reloading = false;
-    this.reloadTimer = 0;            // остаток времени перезарядки, сек
+    this.reloadTimer = 0;
 
     this.cooldown = 0;
   }
@@ -535,13 +531,11 @@ class Weapon {
     return this.cooldown <= 0 && !this.reloading && this.ammo > 0;
   }
 
-  // Прогресс перезарядки 0..1 (для прогресс-бара)
   getReloadProgress() {
     if (!this.reloading) return 0;
     return 1 - this.reloadTimer / this.reloadTime;
   }
 
-  // Запуск перезарядки. Возвращает true, если она действительно началась.
   startReload() {
     if (this.reloading) return false;
     if (this.ammo >= this.magazineSize) return false;
@@ -557,7 +551,6 @@ class Weapon {
     this.ammo = this.magazineSize;
   }
 
-  // Возвращает true, если выстрел произведён
   fire(x, y, angle, owner, bullets) {
     if (!this.canFire()) return false;
 
@@ -577,7 +570,19 @@ class Weapon {
         owner,
         this.bulletLife,
         this.bulletSize,
-...[пропущено 1221 строк]...
+        this.color
+      ));
+    }
+
+    if (this.ammo <= 0) {
+      this.startReload();
+    }
+...[пропущено 1334 строк]...
+    }
+  }
+
+  renderMuzzleFlash(ctx) {
+    if (this.muzzleFlash <= 0) return;
     if (this.player.isDead) return;
 
     const angle = this.player.angle;
@@ -625,9 +630,6 @@ class Weapon {
     ctx.fillText(`${Math.max(0, Math.round(hp))}/${maxHp}`, barX + 2, barY + 1);
   }
 
-  // ============================================================
-  //  HUD ОРУЖИЯ: название, патроны, скорострельность, перезарядка
-  // ============================================================
   renderWeaponBar(ctx) {
     const barX = 6;
     const barY = 56;
@@ -636,14 +638,12 @@ class Weapon {
 
     const w = this.weapon;
 
-    // Фон
     ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
     ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
 
     ctx.font = '8px monospace';
     ctx.textBaseline = 'top';
 
-    // --- Строка 1: название слева, патроны (или RELOAD) справа ---
     ctx.textAlign = 'left';
     ctx.fillStyle = '#cfd3dc';
     ctx.fillText(w.name, barX + 3, barY + 3);
@@ -661,7 +661,6 @@ class Weapon {
     }
     ctx.textAlign = 'left';
 
-    // --- Строка 2: либо прогресс перезарядки, либо скорострельность ---
     if (w.reloading) {
       const prog = w.getReloadProgress();
       ctx.fillStyle = '#3a1a1a';
@@ -774,9 +773,10 @@ window.addEventListener('DOMContentLoaded', () => {
   const canvas = document.getElementById('game');
   const screen = new ScreenManager(canvas);
   const input  = new InputManager(screen);
-  const game   = new Game(screen, input);
+  const sound  = new SoundManager();
+  const game   = new Game(screen, input, sound);
 
-  window.__game = { screen, input, game, CONFIG, WEAPONS };
+  window.__game = { screen, input, game, sound, CONFIG, WEAPONS };
 });
 ```
 
@@ -1143,7 +1143,7 @@ html, body {
 
 - Файлов кода: **8**
 - Всего описаний проекта: **1**
-- Включено кода: **66.2KB**
+- Включено кода: **67.1KB**
 
 ---
 
