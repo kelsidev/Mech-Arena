@@ -1,6 +1,6 @@
 # Контекст проекта `Mech Arena`
 
-_Сгенерировано: 2026-12-30 19:47:57_
+_Сгенерировано: 2026-12-30 19:57:16_
 _Корневая папка: `D:\Новая папка\gamedev\Mech Arena`_
 
 > Описания файлов приблизительные и предназначены для предварительного выбора модулей. Это не замена чтению исходного кода.
@@ -37,7 +37,7 @@ Mech Arena/
 │   │   ├── particle.js (1.3 KB)
 │   │   └── shockwave.js (727.0 B)
 │   ├── game/
-│   │   ├── game.js (12.5 KB)
+│   │   ├── game.js (13.5 KB)
 │   │   └── spawn-manager.js (9.5 KB)
 │   ├── input/
 │   │   └── input-manager.js (5.3 KB)
@@ -74,7 +74,7 @@ Mech Arena/
 │   │   │   ├── particle.js (1.3 KB)
 │   │   │   └── shockwave.js (727.0 B)
 │   │   ├── game/
-│   │   │   ├── game.js (12.5 KB)
+│   │   │   ├── game.js (13.5 KB)
 │   │   │   └── spawn-manager.js (9.5 KB)
 │   │   ├── input/
 │   │   │   └── input-manager.js (5.3 KB)
@@ -95,8 +95,7 @@ Mech Arena/
 ├── LICENSE (1.1 KB)
 ├── make_summary.py (23.8 KB)
 ├── project.txt (3.7 KB)
-├── style.css (1.4 KB)
-└── summary.md (18.2 KB)
+└── style.css (1.4 KB)
 ```
 
 ## 3. Карта модулей и назначение файлов
@@ -191,7 +190,7 @@ Mech Arena/
 ### `src/fx/effects-manager.js`
 - **Назначение:** Визуальные или игровые эффекты.
 - **Основание:** эвристика по имени и расположению
-- **Размер:** 6.5 KB; строк: 223
+- **Размер:** 6.5 KB; строк: 228
 - **Обнаруженные функции/классы:** `EffectsManager`
 - **Локальные зависимости:** `src/fx/particle.js`, `src/fx/shockwave.js`
 
@@ -210,7 +209,7 @@ Mech Arena/
 ### `src/game/game.js`
 - **Назначение:** Игровая логика или управление игровым процессом.
 - **Основание:** эвристика по имени и расположению
-- **Размер:** 12.5 KB; строк: 435
+- **Размер:** 13.5 KB; строк: 460
 - **Обнаруженные функции/классы:** `Game`
 - **Локальные зависимости:** `src/config/config.js`, `src/config/weapons.js`, `src/utils/math.js`, `src/utils/ui-layout.js`, `src/entities/player.js`, `src/entities/weapon.js`, `src/fx/effects-manager.js`, `src/render/arena-renderer.js`, `src/render/hud-renderer.js`, `src/game/spawn-manager.js`
 
@@ -293,10 +292,10 @@ Mech Arena/
 | `src/entities/enemy.js` | 4.4 KB | 163 | `cf0f0373ef8d` |
 | `src/entities/player.js` | 3.1 KB | 120 | `cb7e5291de53` |
 | `src/entities/weapon.js` | 2.4 KB | 95 | `d1b687a1e734` |
-| `src/fx/effects-manager.js` | 6.5 KB | 223 | `fc6e87c5c60a` |
+| `src/fx/effects-manager.js` | 6.5 KB | 228 | `f6cc91df86db` |
 | `src/fx/particle.js` | 1.3 KB | 50 | `3a868287d96a` |
 | `src/fx/shockwave.js` | 727.0 B | 28 | `67ee7e7e1a65` |
-| `src/game/game.js` | 12.5 KB | 435 | `e37ada8d9730` |
+| `src/game/game.js` | 13.5 KB | 460 | `fa003f2c82be` |
 | `src/game/spawn-manager.js` | 9.5 KB | 267 | `1b74517ffd68` |
 | `src/input/input-manager.js` | 5.3 KB | 192 | `151e7c16b6a3` |
 | `src/main.js` | 1.5 KB | 44 | `71851feb9aaf` |
@@ -311,7 +310,7 @@ Mech Arena/
 
 - Папка со снимком: `D:\Новая папка\gamedev\Mech Arena\summary_source`
 - Успешно скопировано файлов: **27 из 27**
-- Общий размер снимка: **101.2 KB**
+- Общий размер снимка: **102.2 KB**
 - Исходники копируются без программного обрезания.
 
 ## 6. Инструкция для AI-ассистента

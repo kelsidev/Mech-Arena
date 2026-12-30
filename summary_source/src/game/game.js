@@ -105,7 +105,7 @@ export class Game {
     if (this.input.wasPressed('KeyH')) this.player.takeDamage(10);
     if (this.input.wasPressed('KeyJ')) this.player.heal(10);
     if (this.input.wasPressed('KeyK')) this.player.takeDamage(this.player.maxHp);
-    if (this.input.wasPressed('KeyP')) this.respawn();
+    if (this.input.wasPressed('KeyP')) this.restartRun();
 
     if (this.input.wasPressed('KeyR') || this.input.wasPressed('KeyE')) {
       if (!this.player.isDead) {
@@ -124,7 +124,7 @@ export class Game {
     if (this.player.isDead) {
       this.deathTimer += dt;
       if (this.deathTimer >= CONFIG.respawnDelay) {
-        this.respawn();
+        this.restartRun();
       }
     } else {
       this.deathTimer = 0;
@@ -367,17 +367,42 @@ export class Game {
            Math.abs(b.y - e.y) <= bHalf + eHalf;
   }
 
-  respawn() {
+  /**
+   * Полный перезапуск забега: волна → 0, враги/пули/эффекты очищены,
+   * игрок в центре с полным HP, всё оружие с полным магазином.
+   * Вызывается при смерти игрока (по истечении respawnDelay) и по debug-клавише P.
+   */
+  restartRun() {
+    // 1. Очистка мира.
+    this.enemies.length = 0;
+    this.bullets.length = 0;
+    this.effects.clear();
+
+    // 2. Игрок — в центр, полное HP, дефолтный угол.
     this.player.revive();
     this.player.x = this.world.width / 2;
     this.player.y = this.world.height / 2;
+    this.player.angle = 0;
+    this.player.facing8 = 0;
+    this.player.aimAngle = null;
+
+    // 3. Локальные таймеры/флаги Game.
     this.deathTimer = 0;
+    this.muzzleFlash = 0;
+
+    // 4. Оружие — полные магазины, без перезарядки, дефолтное в руках.
     for (const w of Object.values(this.weapons)) {
       w.reset();
     }
-    // Волну не сбрасываем — продолжаем с того же места.
-    // Таймер спавна внутри волны мягко перезапускаем (небольшая фора игроку).
-    this.spawnManager.softReset();
+    this.currentWeaponKey = 'machineGun';
+
+    // 5. Волны — полный сброс (state = INITIAL_DELAY, waveNumber = 0, таймеры обнулены).
+    this.spawnManager.reset();
+  }
+
+  /** Обратная совместимость: старое имя метода. */
+  respawn() {
+    this.restartRun();
   }
 
   render() {

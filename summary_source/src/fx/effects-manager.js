@@ -11,6 +11,15 @@ export class EffectsManager {
     this.shakeTime = 0;
   }
 
+  /** Полная очистка всех эффектов (для рестарта уровня). */
+  clear() {
+    this.particles.length = 0;
+    this.rings.length = 0;
+    this.shakeAmount = 0;
+    this.shakeDuration = 0.001;
+    this.shakeTime = 0;
+  }
+
   _addParticle(x, y, opts) {
     if (this.particles.length > 900) return;
     this.particles.push(new Particle(x, y, opts));
@@ -121,10 +130,7 @@ export class EffectsManager {
     this.addShake(6 * scale, 0.35);
   }
 
-    // === добавить в EffectsManager (рядом с spawnPlayerHit / spawnExplosion) ===
-
   spawnSpawnFlash(x, y) {
-    // Две расходящиеся красные волны + искры — «телепорт» врага из точки спавна.
     this.rings.push(new Shockwave(x, y, 10, 0.22, '#ff5050'));
     this.rings.push(new Shockwave(x, y, 6,  0.16, '#ffb0b0'));
 
@@ -142,7 +148,7 @@ export class EffectsManager {
       });
     }
   }
-  
+
   spawnPlayerHit(x, y, angle) {
     for (let i = 0; i < 8; i++) {
       const a = angle + (Math.random() - 0.5) * 2.2;
@@ -160,7 +166,6 @@ export class EffectsManager {
     this.rings.push(new Shockwave(x, y, 11, 0.15, '#ff4444'));
     this.addShake(3, 0.15);
   }
-
 
   spawnPlayerDeath(x, y) {
     this.spawnExplosion(x, y, 1.5);
