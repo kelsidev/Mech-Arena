@@ -1,0 +1,150 @@
+export class SoundManager {
+  constructor() {
+    this.ctx = null;
+    this.masterGain = null;
+    this.initialized = false;
+    this.enabled = true;
+    this.noiseBuffer = null;
+
+    const unlock = () => this.init();
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown',     unlock, { once: true });
+  }
+
+  init() {
+    if (this.initialized) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      this.ctx = new AudioCtx();
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = 0.7;
+      this.masterGain.connect(this.ctx.destination);
+      this.initialized = true;
+      this._resume();
+    } catch (e) {
+      console.warn('Sound disabled:', e);
+    }
+  }
+
+  _resume() {
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+  }
+
+  _getNoise() {
+    if (this.noiseBuffer) return this.noiseBuffer;
+    const sr = this.ctx.sampleRate;
+    const length = sr;
+    const buffer = this.ctx.createBuffer(1, length, sr);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    this.noiseBuffer = buffer;
+    return buffer;
+  }
+
+  _playNoise(t, duration, gainValue, filterType, freqStart, freqEnd, q = 1) {
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this._getNoise();
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = filterType;
+    filter.frequency.setValueAtTime(freqStart, t);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), t + duration);
+    if (filterType === 'bandpass') filter.Q.value = q;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(gainValue, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+
+    const maxOffset = Math.max(0, this._getNoise().duration - duration);
+    const offset = Math.random() * maxOffset;
+    noise.start(t, offset, duration);
+    noise.stop(t + duration + 0.01);
+  }
+
+  _playTone(t, type, freqStart, freqEnd, duration, gainValue) {
+    const osc = this.ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freqStart, t);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), t + duration);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(gainValue, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+
+    osc.start(t);
+    osc.stop(t + duration + 0.01);
+  }
+
+  playShoot() {
+    if (!this.enabled) return;
+    this.init();
+    if (!this.ctx) return;
+    this._resume();
+    const t = this.ctx.currentTime;
+
+    this._playNoise(t, 0.05, 0.45, 'bandpass', 2200, 700, 1.2);
+
+    const baseFreq = 150 + Math.random() * 30;
+    this._playTone(t, 'square', baseFreq, 50, 0.06, 0.18);
+  }
+
+  playHit() {
+    if (!this.enabled) return;
+    this.init();
+    if (!this.ctx) return;
+    this._resume();
+    const t = this.ctx.currentTime;
+
+    const baseFreq = 900 + Math.random() * 400;
+    this._playTone(t, 'triangle', baseFreq, 300, 0.055, 0.3);
+    this._playNoise(t, 0.03, 0.15, 'highpass', 2500, 2500);
+  }
+
+  playExplosion() {
+    if (!this.enabled) return;
+    this.init();
+    if (!this.ctx) return;
+    this._resume();
+    const t = this.ctx.currentTime;
+
+    this._playTone(t, 'sine', 90, 30, 0.45, 0.55);
+    this._playNoise(t, 0.5, 0.55, 'lowpass', 2500, 200);
+    this._playNoise(t, 0.15, 0.35, 'highpass', 1800, 600);
+  }
+
+  playPlayerHit() {
+    if (!this.enabled) return;
+    this.init();
+    if (!this.ctx) return;
+    this._resume();
+    const t = this.ctx.currentTime;
+
+    this._playTone(t, 'sawtooth', 220, 70, 0.16, 0.45);
+    this._playNoise(t, 0.08, 0.2, 'bandpass', 1200, 400, 1.5);
+  }
+
+  playPlayerDeath() {
+    if (!this.enabled) return;
+    this.init();
+    if (!this.ctx) return;
+    this._resume();
+    const t = this.ctx.currentTime;
+
+    this._playTone(t, 'sine', 70, 25, 0.75, 0.75);
+    this._playNoise(t, 0.8, 0.7, 'lowpass', 3500, 150);
+    this._playNoise(t, 0.25, 0.45, 'highpass', 1600, 600);
+    this._playTone(t + 0.12, 'sine', 55, 20, 0.6, 0.5);
+  }
+}
