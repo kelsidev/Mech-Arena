@@ -611,7 +611,7 @@ class Enemy {
     this.y = clamp(this.y, minY, maxY);
   }
 
-  update(dt, world, player) {
+  update(dt, world, player, effects) {
     if (this.hitFlash > 0) {
       this.hitFlash = Math.max(0, this.hitFlash - dt);
     }
@@ -640,7 +640,11 @@ class Enemy {
           this.y += (dy / dist) * step;
           this.moving = true;
         } else if (this.attackCooldown <= 0) {
-          player.takeDamage(this.contactDamage);
+          const dealt = player.takeDamage(this.contactDamage);
+          if (dealt && effects) {
+            // Искры от врага летят в сторону игрока
+            effects.spawnPlayerHit(player.x, player.y, this.angle + Math.PI);
+          }
           this.attackCooldown = this.attackCooldownDuration;
         }
       }
@@ -719,6 +723,326 @@ class Enemy {
 }
 
 // ============================================================
+//  ЭФФЕКТЫ: ЧАСТИЦЫ, ИСКРЫ, ВЗРЫВЫ
+// ============================================================
+
+class Particle {
+  constructor(x, y, opts) {
+    this.x = x;
+    this.y = y;
+    this.vx = opts.vx || 0;
+    this.vy = opts.vy || 0;
+    this.life = opts.life || 0.4;
+    this.maxLife = this.life;
+    this.size = opts.size || 2;
+    this.color = opts.color || '#ffffff';
+    this.gravity = opts.gravity || 0;
+    this.drag = opts.drag || 0;
+    this.fade = opts.fade !== false;
+    this.shrink = opts.shrink !== false;
+    this.glow = !!opts.glow;
+  }
+
+  update(dt) {
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+    if (this.gravity) this.vy += this.gravity * dt;
+    if (this.drag > 0) {
+      const f = Math.max(0, 1 - this.drag * dt);
+      this.vx *= f;
+      this.vy *= f;
+    }
+    this.life -= dt;
+  }
+
+  get alive() { return this.life > 0; }
+
+  render(ctx) {
+    const t = Math.max(0, this.life / this.maxLife);
+    const alpha = this.fade ? t : 1;
+    const s = this.shrink ? Math.max(1, Math.round(this.size * t)) : this.size;
+
+    const rx = Math.round(this.x - s / 2);
+    const ry = Math.round(this.y - s / 2);
+
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = this.color;
+    ctx.fillRect(rx, ry, s, s);
+
+    if (this.glow && s >= 2) {
+      ctx.globalAlpha = alpha * 0.35;
+      ctx.fillRect(rx - 1, ry - 1, s + 2, s + 2);
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+class Shockwave {
+  constructor(x, y, maxRadius, life, color) {
+    this.x = x;
+    this.y = y;
+    this.maxRadius = maxRadius;
+    this.life = life;
+    this.maxLife = life;
+    this.color = color;
+  }
+
+  update(dt) { this.life -= dt; }
+  get alive() { return this.life > 0; }
+
+  render(ctx) {
+    const t = 1 - this.life / this.maxLife;
+    const eased = 1 - Math.pow(1 - t, 3);
+    const r = Math.max(1, this.maxRadius * eased);
+    const alpha = (1 - t) * 0.7;
+
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = this.color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(Math.round(this.x), Math.round(this.y), r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+}
+
+class EffectsManager {
+  constructor() {
+    this.particles = [];
+    this.rings = [];
+
+    // Тряска экрана
+    this.shakeAmount = 0;
+    this.shakeDuration = 0.001;
+    this.shakeTime = 0;
+  }
+
+  _addParticle(x, y, opts) {
+    // Мягкий лимит, чтобы не распухнуть на слабых устройствах
+    if (this.particles.length > 900) return;
+    this.particles.push(new Particle(x, y, opts));
+  }
+
+  // --------------------------------------------------------
+  //  Дульная вспышка: искры + дымок из ствола
+  // --------------------------------------------------------
+  spawnMuzzle(x, y, angle) {
+    // Яркие искры
+    for (let i = 0; i < 4; i++) {
+      const a = angle + (Math.random() - 0.5) * 0.7;
+      const speed = 90 + Math.random() * 130;
+      this._addParticle(x, y, {
+        vx: Math.cos(a) * speed,
+        vy: Math.sin(a) * speed,
+        life: 0.08 + Math.random() * 0.08,
+        size: 2,
+        color: i % 2 === 0 ? '#ffe080' : '#fff6d0',
+        drag: 6,
+        glow: true,
+      });
+    }
+    // Дымные «пуфы»
+    for (let i = 0; i < 2; i++) {
+      const a = angle + (Math.random() - 0.5) * 1.0;
+      const speed = 25 + Math.random() * 30;
+      this._addParticle(x, y, {
+        vx: Math.cos(a) * speed,
+        vy: Math.sin(a) * speed,
+        life: 0.22 + Math.random() * 0.1,
+        size: 3,
+        color: '#555555',
+        drag: 3,
+      });
+    }
+  }
+
+  // --------------------------------------------------------
+  //  Искры попадания пули во врага
+  // --------------------------------------------------------
+  spawnHitSpark(x, y, hitAngle) {
+    // Веер искр назад от направления пули
+    const count = 6;
+    for (let i = 0; i < count; i++) {
+      const a = hitAngle + Math.PI + (Math.random() - 0.5) * 1.4;
+      const speed = 100 + Math.random() * 150;
+      this._addParticle(x, y, {
+        vx: Math.cos(a) * speed,
+        vy: Math.sin(a) * speed,
+        life: 0.1 + Math.random() * 0.14,
+        size: 2,
+        color: i % 3 === 0 ? '#fff6d0' : i % 3 === 1 ? '#ffcc44' : '#ff8833',
+        drag: 5,
+        glow: true,
+      });
+    }
+    // Маленькая вспышка на месте попадания
+    this.rings.push(new Shockwave(x, y, 9, 0.12, '#ffdd88'));
+    // Яркая точка в центре (ощущение удара)
+    this._addParticle(x, y, {
+      vx: 0, vy: 0,
+      life: 0.08,
+      size: 4,
+      color: '#ffffff',
+      shrink: true,
+    });
+  }
+
+  // --------------------------------------------------------
+  //  Взрыв: обломки, огонь, дым, ударные волны, тряска
+  // --------------------------------------------------------
+  spawnExplosion(x, y, scale = 1) {
+    // 1) Тёмные обломки — разлетаются и падают
+    const debrisCount = Math.round(12 * scale);
+    for (let i = 0; i < debrisCount; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const speed = 60 + Math.random() * 190 * scale;
+      this._addParticle(x, y, {
+        vx: Math.cos(a) * speed,
+        vy: Math.sin(a) * speed,
+        life: 0.4 + Math.random() * 0.55,
+        size: 2 + Math.floor(Math.random() * 2),
+        color: i % 2 === 0 ? '#3a1a1a' : '#5c3a3a',
+        drag: 3,
+        gravity: 220,
+      });
+    }
+
+    // 2) Огненные искры — яркие, быстрые
+    const sparkCount = Math.round(18 * scale);
+    for (let i = 0; i < sparkCount; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const speed = 120 + Math.random() * 280 * scale;
+      this._addParticle(x, y, {
+        vx: Math.cos(a) * speed,
+        vy: Math.sin(a) * speed,
+        life: 0.25 + Math.random() * 0.32,
+        size: 2,
+        color: i % 3 === 0 ? '#fff6d0' : i % 3 === 1 ? '#ffcc44' : '#ff6622',
+        drag: 4,
+        gravity: 90,
+        glow: true,
+      });
+    }
+
+    // 3) Дым — медленные клубы
+    const smokeCount = Math.round(6 * scale);
+    for (let i = 0; i < smokeCount; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const speed = 30 + Math.random() * 60;
+      this._addParticle(x, y, {
+        vx: Math.cos(a) * speed,
+        vy: Math.sin(a) * speed,
+        life: 0.6 + Math.random() * 0.6,
+        size: 4 + Math.floor(Math.random() * 3),
+        color: '#333333',
+        drag: 2,
+      });
+    }
+
+    // 4) Ударные волны
+    this.rings.push(new Shockwave(x, y, 24 * scale, 0.35, '#ffdd88'));
+    this.rings.push(new Shockwave(x, y, 16 * scale, 0.25, '#ffffff'));
+
+    // 5) Тряска
+    this.addShake(6 * scale, 0.35);
+  }
+
+  // --------------------------------------------------------
+  //  Игрок получил урон
+  // --------------------------------------------------------
+  spawnPlayerHit(x, y, angle) {
+    for (let i = 0; i < 8; i++) {
+      const a = angle + (Math.random() - 0.5) * 2.2;
+      const speed = 60 + Math.random() * 130;
+      this._addParticle(x, y, {
+        vx: Math.cos(a) * speed,
+        vy: Math.sin(a) * speed,
+        life: 0.15 + Math.random() * 0.16,
+        size: 2,
+        color: i % 2 === 0 ? '#ff4444' : '#ff8833',
+        drag: 4,
+        glow: true,
+      });
+    }
+    this.rings.push(new Shockwave(x, y, 11, 0.15, '#ff4444'));
+    this.addShake(3, 0.15);
+  }
+
+  // --------------------------------------------------------
+  //  Смерть игрока — крупный красно-оранжевый взрыв
+  // --------------------------------------------------------
+  spawnPlayerDeath(x, y) {
+    this.spawnExplosion(x, y, 1.5);
+    // Дополнительная «кровавая» волна
+    for (let i = 0; i < 20; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const speed = 100 + Math.random() * 220;
+      this._addParticle(x, y, {
+        vx: Math.cos(a) * speed,
+        vy: Math.sin(a) * speed,
+        life: 0.4 + Math.random() * 0.5,
+        size: 3,
+        color: i % 2 === 0 ? '#ff2222' : '#aa0000',
+        drag: 3,
+        gravity: 110,
+        glow: true,
+      });
+    }
+    this.addShake(9, 0.55);
+  }
+
+  // --------------------------------------------------------
+  //  Тряска экрана
+  // --------------------------------------------------------
+  addShake(amount, duration) {
+    if (amount >= this.shakeAmount || this.shakeTime <= 0) {
+      this.shakeAmount = amount;
+      this.shakeDuration = duration;
+      this.shakeTime = duration;
+    }
+  }
+
+  // --------------------------------------------------------
+  //  Обновление
+  // --------------------------------------------------------
+  update(dt) {
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.update(dt);
+      if (!p.alive) this.particles.splice(i, 1);
+    }
+    for (let i = this.rings.length - 1; i >= 0; i--) {
+      const r = this.rings[i];
+      r.update(dt);
+      if (!r.alive) this.rings.splice(i, 1);
+    }
+    if (this.shakeTime > 0) {
+      this.shakeTime = Math.max(0, this.shakeTime - dt);
+      if (this.shakeTime <= 0) this.shakeAmount = 0;
+    }
+  }
+
+  getShakeOffset() {
+    if (this.shakeTime <= 0) return { x: 0, y: 0 };
+    const k = this.shakeTime / this.shakeDuration;
+    const s = this.shakeAmount * k;
+    return {
+      x: (Math.random() - 0.5) * 2 * s,
+      y: (Math.random() - 0.5) * 2 * s,
+    };
+  }
+
+  // --------------------------------------------------------
+  //  Рендер
+  // --------------------------------------------------------
+  render(ctx) {
+    // Кольца под частицами
+    for (const r of this.rings) r.render(ctx);
+    for (const p of this.particles) p.render(ctx);
+  }
+}
+
+// ============================================================
 //  ИГРА
 // ============================================================
 class Game {
@@ -743,6 +1067,9 @@ class Game {
     this.enemies = [];
     this.enemies.push(new Enemy(this.player.x + 100, this.player.y));
 
+    // Эффекты
+    this.effects = new EffectsManager();
+
     this.deathTimer = 0;
 
     this.lastTime = performance.now();
@@ -759,11 +1086,15 @@ class Game {
   }
 
   update(dt) {
+    // --- Снимок состояния игрока для детекции урона/смерти ---
+    const playerHpBefore = this.player.hp;
+    const wasPlayerDead = this.player.isDead;
+
     // --- Debug-клавиши ---
     if (this.input.wasPressed('KeyH')) this.player.takeDamage(10);
     if (this.input.wasPressed('KeyJ')) this.player.heal(10);
     if (this.input.wasPressed('KeyK')) this.player.takeDamage(this.player.maxHp);
-    if (this.input.wasPressed('KeyP')) this.respawn();   // debug-reset перенесён на P
+    if (this.input.wasPressed('KeyP')) this.respawn();
 
     // --- Ручная перезарядка (R или E) ---
     if (this.input.wasPressed('KeyR') || this.input.wasPressed('KeyE')) {
@@ -814,6 +1145,22 @@ class Game {
     this.camera.x = clamp(this.player.x - viewW / 2, 0, this.world.width  - viewW);
     this.camera.y = clamp(this.player.y - viewH / 2, 0, this.world.height - viewH);
 
+    // --- Реакция на урон/смерть игрока ---
+    const isNowDead = this.player.isDead;
+    if (!wasPlayerDead && isNowDead) {
+      // Игрок только что погиб
+      this.effects.spawnPlayerDeath(this.player.x, this.player.y);
+    } else if (!isNowDead && this.player.hp < playerHpBefore) {
+      // Игрок получил урон, но выжил
+      this.effects.spawnPlayerHit(
+        this.player.x, this.player.y,
+        Math.random() * Math.PI * 2
+      );
+    }
+
+    // --- Эффекты ---
+    this.effects.update(dt);
+
     this.input.endFrame();
   }
 
@@ -854,12 +1201,19 @@ class Game {
 
     if (fired) {
       this.muzzleFlash = 0.07;
+
+      // --- Частицы дульной вспышки ---
+      const a = this.player.angle;
+      const dist = this.weapon.muzzleOffset;
+      const mx = this.player.x + Math.cos(a) * dist;
+      const my = this.player.y + Math.sin(a) * dist;
+      this.effects.spawnMuzzle(mx, my, a);
     }
   }
 
   _updateEnemies(dt) {
     for (const e of this.enemies) {
-      e.update(dt, this.world, this.player);
+      e.update(dt, this.world, this.player, this.effects);
     }
 
     for (let i = 0; i < this.enemies.length; i++) {
@@ -892,6 +1246,8 @@ class Game {
       e.clampToWorld(this.world);
     }
 
+    // Взрывы уже запущены в _updateBullets в момент смерти,
+    // здесь только убираем мёртвых из массива.
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       if (this.enemies[i].isDead) this.enemies.splice(i, 1);
     }
@@ -944,6 +1300,16 @@ class Game {
           if (e.isDead) continue;
           if (this._bulletHitsEnemy(b, e)) {
             e.takeDamage(b.damage);
+
+            // --- Искры в точке попадания ---
+            const hitAngle = Math.atan2(b.vy, b.vx);
+            this.effects.spawnHitSpark(b.x, b.y, hitAngle);
+
+            // --- Взрыв при уничтожении противника ---
+            if (e.isDead) {
+              this.effects.spawnExplosion(e.x, e.y, 1);
+            }
+
             b.alive = false;
             this.bullets.splice(i, 1);
             break;
@@ -972,10 +1338,14 @@ class Game {
     const ctx = this.screen.ctx;
     const viewW = CONFIG.baseWidth;
     const viewH = CONFIG.baseHeight;
-    const camX = Math.round(this.camera.x);
-    const camY = Math.round(this.camera.y);
 
-    ctx.fillStyle = '#0d0d12';
+    // Тряска экрана
+    const shake = this.effects.getShakeOffset();
+    const camX = Math.round(clamp(this.camera.x + shake.x, 0, this.world.width  - viewW));
+    const camY = Math.round(clamp(this.camera.y + shake.y, 0, this.world.height - viewH));
+
+    // Фон — цвет стен (чтобы не было чёрных полос при тряске у краёв)
+    ctx.fillStyle = '#343944';
     ctx.fillRect(0, 0, viewW, viewH);
 
     ctx.save();
@@ -984,6 +1354,7 @@ class Game {
     this.renderEnemies(ctx);
     this.player.render(ctx);
     this.renderBullets(ctx);
+    this.effects.render(ctx);        // частицы и ударные волны поверх сущностей
     this.renderMuzzleFlash(ctx);
     ctx.restore();
 

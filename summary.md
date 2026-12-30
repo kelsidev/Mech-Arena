@@ -1,6 +1,6 @@
 # Сводка проекта `Mech Arena`
 
-_Сгенерировано: 2026-12-30 15:12_
+_Сгенерировано: 2026-12-30 15:23_
 _Путь: `D:\Новая папка\gamedev\Mech Arena`_
 
 ## 1. Описание проекта
@@ -80,7 +80,7 @@ Mech Arena/
 │   ├── core-plugins.json  (666.0B)
 │   └── workspace.json  (5.3KB)
 ├── js/
-│   └── main.js  (33.9KB)
+│   └── main.js  (47.6KB)
 ├── .gitattributes  (66.0B)
 ├── .gitignore  (26.0B)
 ├── index.html  (1.0KB)
@@ -375,7 +375,7 @@ Mech Arena/
 </html>
 ```
 
-### `js/main.js`  (33.9KB)
+### `js/main.js`  (47.6KB)
 ```
 'use strict';
 
@@ -436,7 +436,7 @@ const CANNON_OFFSETS = [
 const WEAPONS = {
   machineGun: {
     name: 'Machine Gun',
-    fireRate: 10,          // выстрелов/сек
+    fireRate: 10,          // выстрелов/сек  ← скорострельность
     damage: 5,
     bulletSpeed: 420,
     spread: 0.06,          // радиан (~3.4°)
@@ -445,6 +445,8 @@ const WEAPONS = {
     bulletSize: 3,
     color: '#ffdd55',
     muzzleOffset: CONFIG.weaponMuzzleOffset,
+    magazineSize: 30,      // патронов в магазине
+    reloadTime: 1.5,       // секунд на перезарядку
   },
 };
 
@@ -506,19 +508,53 @@ class Weapon {
     this.color = config.color || '#ffdd55';
     this.muzzleOffset = config.muzzleOffset || 8;
 
+    // --- Перезарядка / магазин ---
+    this.magazineSize = config.magazineSize || 30;
+    this.reloadTime = config.reloadTime || 1.5;
+    this.ammo = this.magazineSize;   // текущие патроны в магазине
+    this.reloading = false;
+    this.reloadTimer = 0;            // остаток времени перезарядки, сек
+
     this.cooldown = 0;
   }
 
   update(dt) {
     if (this.cooldown > 0) this.cooldown = Math.max(0, this.cooldown - dt);
+
+    if (this.reloading) {
+      this.reloadTimer -= dt;
+      if (this.reloadTimer <= 0) {
+        this.reloadTimer = 0;
+        this.reloading = false;
+        this.ammo = this.magazineSize;
+      }
+    }
   }
 
   canFire() {
-    return this.cooldown <= 0;
+    return this.cooldown <= 0 && !this.reloading && this.ammo > 0;
+  }
+
+  // Прогресс перезарядки 0..1 (для прогресс-бара)
+  getReloadProgress() {
+    if (!this.reloading) return 0;
+    return 1 - this.reloadTimer / this.reloadTime;
+  }
+
+  // Запуск перезарядки. Возвращает true, если она действительно началась.
+  startReload() {
+    if (this.reloading) return false;
+    if (this.ammo >= this.magazineSize) return false;
+    this.reloading = true;
+    this.reloadTimer = this.reloadTime;
+    return true;
   }
 
   reset() {
     this.cooldown = 0;
+    this.reloading = false;
+    this.reloadTimer = 0;
+    this.ammo = this.magazineSize;
   }
 
   // Возвращает true, если выстрел произведён
@@ -526,6 +562,7 @@ class Weapon {
     if (!this.canFire()) return false;
 
     this.cooldown = 1 / this.fireRate;
+    this.ammo--;
 
     const mx = x + Math.cos(angle) * this.muzzleOffset;
     const my = y + Math.sin(angle) * this.muzzleOffset;
@@ -540,91 +577,7 @@ class Weapon {
         owner,
         this.bulletLife,
         this.bulletSize,
-        this.color
-      ));
-    }
-
-    return true;
-  }
-}
-
-// ============================================================
-//  ЭКРАН
-// ============================================================
-class ScreenManager {
-  constructor(canvas) {
-    this.canvas = canvas;
-    this.ctx = canvas.getContext('2d', { alpha: false });
-
-    this.canvas.width  = CONFIG.baseWidth;
-    this.canvas.height = CONFIG.baseHeight;
-    this.ctx.imageSmoothingEnabled = false;
-
-    this.scale = 1;
-    this.rect = { left: 0, top: 0, width: 0, height: 0 };
-    this.overlay = document.getElementById('rotate-overlay');
-
-    this.onResize = this.onResize.bind(this);
-    window.addEventListener('resize', this.onResize);
-    window.addEventListener('orientationchange', this.onResize);
-    if (screen.orientation) screen.orientation.addEventListener('change', this.onResize);
-    if (window.visualViewport) window.visualViewport.addEventListener('resize', this.onResize);
-
-    this.onResize();
-  }
-
-  get isPortrait() {
-    return window.innerHeight > window.innerWidth * CONFIG.portraitRatio;
-  }
-
-...[пропущено 777 строк]...
-    const startRow = Math.max(0, Math.floor(camY / ts));
-    const endRow   = Math.min(rows, Math.ceil((camY + viewH) / ts));
-
-    for (let row = startRow; row < endRow; row++) {
-      for (let col = startCol; col < endCol; col++) {
-        const isWall = row === 0 || row === rows - 1 || col === 0 || col === cols - 1;
-        const even = ((row + col) & 1) === 0;
-
-        let color;
-        if (isWall) {
-          color = even ? '#3d424d' : '#343944';
-        } else {
-          color = even ? '#242933' : '#20242d';
-        }
-        ctx.fillStyle = color;
-        ctx.fillRect(col * ts, row * ts, ts, ts);
-
-        if (!isWall && ((col * 7 + row * 11) % 13 === 0)) {
-          ctx.fillStyle = '#1a1e26';
-          ctx.fillRect(col * ts + ts / 2 - 1, row * ts + ts / 2 - 1, 2, 2);
-        }
-      }
-    }
-
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
-    ctx.fillRect(ts, ts, 2, (rows - 2) * ts);
-    ctx.fillRect(ts, ts, (cols - 2) * ts, 2);
-
-    ctx.strokeStyle = '#5a5f6a';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(0.5, 0.5, cols * ts - 1, rows * ts - 1);
-  }
-
-  renderEnemies(ctx) {
-    for (const e of this.enemies) {
-      e.render(ctx);
-    }
-  }
-
-  renderBullets(ctx) {
-    for (const b of this.bullets) {
-      b.render(ctx);
-    }
-  }
-
-  renderMuzzleFlash(ctx) {
-    if (this.muzzleFlash <= 0) return;
+...[пропущено 1221 строк]...
     if (this.player.isDead) return;
 
     const angle = this.player.angle;
@@ -632,10 +585,8 @@ class ScreenManager {
     const mx = this.player.x + Math.cos(angle) * dist;
     const my = this.player.y + Math.sin(angle) * dist;
 
-    // Внешнее свечение
     ctx.fillStyle = 'rgba(255, 221, 85, 0.55)';
     ctx.fillRect(mx - 4, my - 4, 8, 8);
-    // Ядро
     ctx.fillStyle = '#fff6d0';
     ctx.fillRect(mx - 2, my - 2, 4, 4);
   }
@@ -674,6 +625,55 @@ class ScreenManager {
     ctx.fillText(`${Math.max(0, Math.round(hp))}/${maxHp}`, barX + 2, barY + 1);
   }
 
+  // ============================================================
+  //  HUD ОРУЖИЯ: название, патроны, скорострельность, перезарядка
+  // ============================================================
+  renderWeaponBar(ctx) {
+    const barX = 6;
+    const barY = 56;
+    const barW = 120;
+    const barH = 22;
+
+    const w = this.weapon;
+
+    // Фон
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+    ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
+
+    ctx.font = '8px monospace';
+    ctx.textBaseline = 'top';
+
+    // --- Строка 1: название слева, патроны (или RELOAD) справа ---
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#cfd3dc';
+    ctx.fillText(w.name, barX + 3, barY + 3);
+
+    ctx.textAlign = 'right';
+    if (w.reloading) {
+      ctx.fillStyle = '#e8b44a';
+      ctx.fillText('RELOADING', barX + barW - 3, barY + 3);
+    } else {
+      const low = w.ammo <= w.magazineSize * 0.25;
+      ctx.fillStyle = w.ammo === 0 ? '#d24a4a'
+                    : low         ? '#e8b44a'
+                    :               '#cfd3dc';
+      ctx.fillText(`${w.ammo}/${w.magazineSize}`, barX + barW - 3, barY + 3);
+    }
+    ctx.textAlign = 'left';
+
+    // --- Строка 2: либо прогресс перезарядки, либо скорострельность ---
+    if (w.reloading) {
+      const prog = w.getReloadProgress();
+      ctx.fillStyle = '#3a1a1a';
+      ctx.fillRect(barX + 2, barY + 13, barW - 4, 4);
+      ctx.fillStyle = '#e8b44a';
+      ctx.fillRect(barX + 2, barY + 13, Math.round((barW - 4) * prog), 4);
+    } else {
+      ctx.fillStyle = '#8a90a0';
+      ctx.fillText(`RATE ${w.fireRate}/s`, barX + 3, barY + 13);
+    }
+  }
+
   renderJoystick(ctx) {
     const moveJoy = this.input.getJoystick();
     if (moveJoy) {
@@ -708,7 +708,7 @@ class ScreenManager {
 
   renderHUD(ctx) {
     ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-    ctx.fillRect(0, 0, 168, 36);
+    ctx.fillRect(0, 0, 180, 36);
 
     ctx.fillStyle = '#cfd3dc';
     ctx.font = '8px monospace';
@@ -716,7 +716,7 @@ class ScreenManager {
 
     ctx.fillText(`POS ${Math.round(this.player.x)},${Math.round(this.player.y)}`, 6, 6);
     ctx.fillText(`CAM ${Math.round(this.camera.x)},${Math.round(this.camera.y)}`, 6, 16);
-    ctx.fillText(`H=dmg J=heal K=kill R=reset`, 6, 26);
+    ctx.fillText(`H=dmg J=heal K=kill P=reset R=reload`, 6, 26);
   }
 
   renderDeathOverlay(ctx) {
@@ -1143,7 +1143,7 @@ html, body {
 
 - Файлов кода: **8**
 - Всего описаний проекта: **1**
-- Включено кода: **52.5KB**
+- Включено кода: **66.2KB**
 
 ---
 
