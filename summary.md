@@ -1,6 +1,6 @@
 # Контекст проекта `Mech Arena`
 
-_Сгенерировано: 2026-12-31 18:33:03_
+_Сгенерировано: 2026-12-31 18:49:56_
 _Корневая папка: `D:\Новая папка\gamedev\Mech Arena`_
 
 > Описания файлов приблизительные и предназначены для предварительного выбора модулей. Это не замена чтению исходного кода.
@@ -48,7 +48,7 @@ Mech Arena/
 │   │   └── input-manager.js (5.3 KB)
 │   ├── render/
 │   │   ├── arena-renderer.js (1.3 KB)
-│   │   ├── hud-renderer.js (24.5 KB)
+│   │   ├── hud-renderer.js (26.9 KB)
 │   │   └── screen-manager.js (1.6 KB)
 │   ├── systems/
 │   │   ├── equipment-system.js (4.2 KB)
@@ -95,7 +95,7 @@ Mech Arena/
 │   │   │   └── input-manager.js (5.3 KB)
 │   │   ├── render/
 │   │   │   ├── arena-renderer.js (1.3 KB)
-│   │   │   ├── hud-renderer.js (24.5 KB)
+│   │   │   ├── hud-renderer.js (26.9 KB)
 │   │   │   └── screen-manager.js (1.6 KB)
 │   │   ├── systems/
 │   │   │   ├── equipment-system.js (4.2 KB)
@@ -297,7 +297,7 @@ Mech Arena/
 ### `src/render/hud-renderer.js`
 - **Назначение:** Отрисовка сцены или графических объектов.
 - **Основание:** эвристика по имени и расположению
-- **Размер:** 24.5 KB; строк: 766
+- **Размер:** 26.9 KB; строк: 838
 - **Обнаруженные функции/классы:** `HudRenderer`
 - **Локальные зависимости:** `src/config/config.js`, `src/config/items.js`, `src/utils/ui-layout.js`, `src/game/wave-manager.js`
 
@@ -386,7 +386,7 @@ Mech Arena/
 | `src/input/input-manager.js` | 5.3 KB | 192 | `151e7c16b6a3` |
 | `src/main.js` | 1.5 KB | 44 | `71851feb9aaf` |
 | `src/render/arena-renderer.js` | 1.3 KB | 41 | `9d5f60b23dea` |
-| `src/render/hud-renderer.js` | 24.5 KB | 766 | `bc7c7cbdae27` |
+| `src/render/hud-renderer.js` | 26.9 KB | 838 | `a58fd2ac611a` |
 | `src/render/screen-manager.js` | 1.6 KB | 49 | `899ee0ef6b27` |
 | `src/systems/equipment-system.js` | 4.2 KB | 114 | `9332894cd6ce` |
 | `src/systems/item-system.js` | 3.1 KB | 96 | `625b0aa1c716` |
@@ -400,7 +400,7 @@ Mech Arena/
 
 - Папка со снимком: `D:\Новая папка\gamedev\Mech Arena\summary_source`
 - Успешно скопировано файлов: **36 из 36**
-- Общий размер снимка: **249.5 KB**
+- Общий размер снимка: **252.0 KB**
 - Исходники копируются без программного обрезания.
 
 ## 6. Инструкция для AI-ассистента

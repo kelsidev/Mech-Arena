@@ -1,4 +1,4 @@
-import { CONFIG } from '../config/config.js';
+import { CONFIG, ENEMY_TYPES } from '../config/config.js';
 import { ITEMS, ITEM_RARITY } from '../config/items.js';
 import {
   getWeaponSlotRect,
@@ -19,6 +19,7 @@ export class HudRenderer {
   render(ctx) {
     this._renderHUD(ctx);
     this._renderWaveInfo(ctx);
+    this._renderBossBar(ctx);
     this._renderHealthBar(ctx);
     this._renderScrap(ctx);
     this._renderWeaponBar(ctx);
@@ -107,6 +108,77 @@ export class HudRenderer {
       ctx.fillStyle = remaining === 0 ? '#4ec36b' : '#cfd3dc';
       ctx.fillText(enemyText, textStart + waveW + sepW, ty);
     }
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+  }
+
+  /**
+   * Индикатор здоровья босса: широкая полоса вверху по центру под
+   * заголовком волны. Показывает HP, фазу ярости и отметку порога смены фазы.
+   */
+  _renderBossBar(ctx) {
+    const g = this.game;
+    const boss = g.enemies?.find(e => e.type === 'boss' && !e.isDead);
+    if (!boss) return;
+
+    const bossDef = ENEMY_TYPES.boss;
+    const enraged = !!boss._bossEnraged;
+    const ratio = boss.maxHp > 0
+      ? Math.max(0, Math.min(1, boss.hp / boss.maxHp))
+      : 0;
+    const threshold = bossDef.enrageThreshold ?? 0.6;
+
+    const barW = 184;
+    const barH = 18;
+    const x = Math.round(CONFIG.baseWidth / 2 - barW / 2);
+    const y = 24;
+
+    // Фон + рамка (в ярости — оранжевая).
+    const accent = enraged ? '#ff7a2b' : '#d24a4a';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+    ctx.fillRect(x, y, barW, barH);
+
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, barW - 1, barH - 1);
+
+    // Заголовок и численное HP.
+    ctx.font = 'bold 7px monospace';
+    ctx.textBaseline = 'top';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = accent;
+    ctx.fillText(enraged ? 'БОСС — ЯРОСТЬ' : 'БОСС', x + 4, y + 3);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#fff6d0';
+    ctx.fillText(
+      `${Math.max(0, Math.ceil(boss.hp))} / ${boss.maxHp}`,
+      x + barW - 4, y + 3
+    );
+
+    // Полоса здоровья.
+    const fillX = x + 4;
+    const fillY = y + 12;
+    const fillW = barW - 8;
+    const fillH = 4;
+
+    ctx.fillStyle = '#3a1414';
+    ctx.fillRect(fillX, fillY, fillW, fillH);
+
+    // В ярости полоса пульсирует, чтобы фаза читалась сразу.
+    let fillColor = accent;
+    if (enraged) {
+      const pulse = 0.75 + 0.25 * Math.sin(boss._blinkPhase * 12);
+      fillColor = `rgba(255, 122, 43, ${pulse.toFixed(2)})`;
+    }
+    ctx.fillStyle = fillColor;
+    ctx.fillRect(fillX, fillY, Math.round(fillW * ratio), fillH);
+
+    // Отметка порога смены фазы.
+    const markX = Math.round(fillX + fillW * threshold);
+    ctx.fillStyle = 'rgba(255, 240, 200, 0.75)';
+    ctx.fillRect(markX, fillY, 1, fillH);
 
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
