@@ -1,6 +1,7 @@
-// Инвентарь предметов и выдача случайных наград.
+// Инвентарь предметов. Хранит состояние owned/stacks.
+// Выбор наград (взвешенный, без повторов) — в PartsPool.
 
-import { ITEMS, ITEM_RARITY } from '../config/items.js';
+import { ITEMS } from '../config/items.js';
 
 export class ItemSystem {
   constructor() {
@@ -92,33 +93,4 @@ export class ItemSystem {
   }
 
   reset() { this.owned.clear(); }
-}
-
-/**
- * Выбрать `count` случайных доступных предметов (без повторов),
- * с весом по редкости.
- */
-export function pickRandomItems(itemSystem, count = 3) {
-  const pool = itemSystem.getAvailableItems();
-  if (pool.length === 0) return [];
-  if (pool.length <= count) return [...pool];
-
-  const picked = [];
-  const remaining = [...pool];
-
-  for (let i = 0; i < count && remaining.length > 0; i++) {
-    let totalW = 0;
-    for (const it of remaining) totalW += ITEM_RARITY[it.rarity].weight;
-
-    let roll = Math.random() * totalW;
-    let idx = remaining.length - 1;
-    for (let j = 0; j < remaining.length; j++) {
-      roll -= ITEM_RARITY[remaining[j].rarity].weight;
-      if (roll <= 0) { idx = j; break; }
-    }
-
-    picked.push(remaining.splice(idx, 1)[0]);
-  }
-
-  return picked;
 }

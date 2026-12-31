@@ -1,6 +1,6 @@
 import { CONFIG } from '../config/config.js';
 import { WEAPONS } from '../config/weapons.js';
-import { ITEMS, ITEM_RARITY } from '../config/items.js';
+import { ITEMS } from '../config/items.js';
 import { clamp } from '../utils/math.js';
 import {
   getWeaponSlotRect,
@@ -18,7 +18,8 @@ import { HudRenderer } from '../render/hud-renderer.js';
 import { SpawnManager } from './spawn-manager.js';
 import { WaveManager } from './wave-manager.js';
 import { ModifierSystem } from '../systems/modifier-system.js';
-import { ItemSystem, pickRandomItems } from '../systems/item-system.js';
+import { ItemSystem } from '../systems/item-system.js';
+import { PartsPool } from '../systems/parts-pool.js';
 import { EquipmentSystem, SLOT_DEFINITIONS } from '../systems/equipment-system.js';
 
 const SHIELD_REGEN_INTERVAL = 8; // сек между восстановлениями щита
@@ -52,6 +53,7 @@ export class Game {
 
     // Система предметов, слотов и модификаторов
     this.itemSystem = new ItemSystem();
+    this.partsPool = new PartsPool(this.itemSystem);
     this.equipmentSystem = new EquipmentSystem();
     this.modifierSystem = new ModifierSystem();
     this.itemPickups = [];
@@ -382,18 +384,8 @@ export class Game {
     const chance = def?.isBoss ? 0.25 : 0.08;
     if (Math.random() > chance) return;
 
-    const available = this.itemSystem.getAvailableItems();
-    if (available.length === 0) return;
-
-    let totalW = 0;
-    for (const it of available) totalW += ITEM_RARITY[it.rarity].weight;
-
-    let roll = Math.random() * totalW;
-    let picked = available[available.length - 1];
-    for (const it of available) {
-      roll -= ITEM_RARITY[it.rarity].weight;
-      if (roll <= 0) { picked = it; break; }
-    }
+    const picked = this.partsPool.pickDrop();
+    if (!picked) return;
 
     this.itemPickups.push(new ItemPickup(enemy.x, enemy.y, picked.id));
   }
@@ -582,7 +574,7 @@ export class Game {
   }
 
   _onIntermissionStart(nextWaveNum) {
-    const items = pickRandomItems(this.itemSystem, 3);
+    const items = this.partsPool.pickRandom(3);
     if (items.length === 0) {
       console.log('[Items] Нет доступных предметов — пропускаем выбор.');
       return;

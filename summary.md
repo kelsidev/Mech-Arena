@@ -1,6 +1,6 @@
 # Контекст проекта `Mech Arena`
 
-_Сгенерировано: 2026-12-31 12:40:43_
+_Сгенерировано: 2026-12-31 13:13:15_
 _Корневая папка: `D:\Новая папка\gamedev\Mech Arena`_
 
 > Описания файлов приблизительные и предназначены для предварительного выбора модулей. Это не замена чтению исходного кода.
@@ -40,7 +40,7 @@ Mech Arena/
 │   │   ├── particle.js (1.3 KB)
 │   │   └── shockwave.js (727.0 B)
 │   ├── game/
-│   │   ├── game.js (27.9 KB)
+│   │   ├── game.js (27.6 KB)
 │   │   ├── spawn-manager.js (7.5 KB)
 │   │   └── wave-manager.js (10.4 KB)
 │   ├── input/
@@ -51,8 +51,9 @@ Mech Arena/
 │   │   └── screen-manager.js (1.6 KB)
 │   ├── systems/
 │   │   ├── equipment-system.js (4.2 KB)
-│   │   ├── item-system.js (3.9 KB)
-│   │   └── modifier-system.js (2.4 KB)
+│   │   ├── item-system.js (3.1 KB)
+│   │   ├── modifier-system.js (2.4 KB)
+│   │   └── parts-pool.js (3.2 KB)
 │   ├── utils/
 │   │   ├── math.js (272.0 B)
 │   │   └── ui-layout.js (2.4 KB)
@@ -85,7 +86,7 @@ Mech Arena/
 │   │   │   ├── particle.js (1.3 KB)
 │   │   │   └── shockwave.js (727.0 B)
 │   │   ├── game/
-│   │   │   ├── game.js (27.9 KB)
+│   │   │   ├── game.js (27.6 KB)
 │   │   │   ├── spawn-manager.js (7.5 KB)
 │   │   │   └── wave-manager.js (10.4 KB)
 │   │   ├── input/
@@ -96,8 +97,9 @@ Mech Arena/
 │   │   │   └── screen-manager.js (1.6 KB)
 │   │   ├── systems/
 │   │   │   ├── equipment-system.js (4.2 KB)
-│   │   │   ├── item-system.js (3.9 KB)
-│   │   │   └── modifier-system.js (2.4 KB)
+│   │   │   ├── item-system.js (3.1 KB)
+│   │   │   ├── modifier-system.js (2.4 KB)
+│   │   │   └── parts-pool.js (3.2 KB)
 │   │   ├── utils/
 │   │   │   ├── math.js (272.0 B)
 │   │   │   └── ui-layout.js (2.4 KB)
@@ -244,9 +246,9 @@ Mech Arena/
 ### `src/game/game.js`
 - **Назначение:** Игровая логика или управление игровым процессом.
 - **Основание:** эвристика по имени и расположению
-- **Размер:** 27.9 KB; строк: 909
+- **Размер:** 27.6 KB; строк: 901
 - **Обнаруженные функции/классы:** `Game`
-- **Локальные зависимости:** `src/config/config.js`, `src/config/weapons.js`, `src/config/items.js`, `src/utils/math.js`, `src/utils/ui-layout.js`, `src/entities/player.js`, `src/entities/weapon.js`, `src/entities/item-pickup.js`, `src/fx/effects-manager.js`, `src/render/arena-renderer.js`, `src/render/hud-renderer.js`, `src/game/spawn-manager.js`, `src/game/wave-manager.js`, `src/systems/modifier-system.js`, `src/systems/item-system.js`, `src/systems/equipment-system.js`
+- **Локальные зависимости:** `src/config/config.js`, `src/config/weapons.js`, `src/config/items.js`, `src/utils/math.js`, `src/utils/ui-layout.js`, `src/entities/player.js`, `src/entities/weapon.js`, `src/entities/item-pickup.js`, `src/fx/effects-manager.js`, `src/render/arena-renderer.js`, `src/render/hud-renderer.js`, `src/game/spawn-manager.js`, `src/game/wave-manager.js`, `src/systems/modifier-system.js`, `src/systems/item-system.js`, `src/systems/parts-pool.js`, `src/systems/equipment-system.js`
 
 ### `src/game/spawn-manager.js`
 - **Назначение:** Создание и размещение игровых объектов.
@@ -305,10 +307,10 @@ Mech Arena/
 - **Локальные зависимости:** `src/config/items.js`
 
 ### `src/systems/item-system.js`
-- **Назначение:** Инвентарь предметов и выдача случайных наград.
+- **Назначение:** Инвентарь предметов. Хранит состояние owned/stacks. Выбор наград (взвешенный, без повторов) — в PartsPool.
 - **Основание:** комментарий в начале файла
-- **Размер:** 3.9 KB; строк: 124
-- **Обнаруженные функции/классы:** `pickRandomItems`, `ItemSystem`
+- **Размер:** 3.1 KB; строк: 96
+- **Обнаруженные функции/классы:** `ItemSystem`
 - **Локальные зависимости:** `src/config/items.js`
 
 ### `src/systems/modifier-system.js`
@@ -316,6 +318,13 @@ Mech Arena/
 - **Основание:** комментарий в начале файла
 - **Размер:** 2.4 KB; строк: 72
 - **Обнаруженные функции/классы:** `ModifierSystem`
+
+### `src/systems/parts-pool.js`
+- **Назначение:** Пул доступных деталей — единая точка правды для выдачи наград. Определяет, какие детали могут быть предложены игроку: - pickRandom(count) — выбор улучшений между волнами (без повторов) - pickDrop()        — случайный дроп с врага Пул = все детали из ITEMS, у которых не достигнут maxStacks. Взвешивание по редкости: ITEM_RARITY[rarity].weight. Расширяемость: сюда будут добавлены новые детали (ракетн
+- **Основание:** комментарий в начале файла
+- **Размер:** 3.2 KB; строк: 82
+- **Обнаруженные функции/классы:** `PartsPool`
+- **Локальные зависимости:** `src/config/items.js`
 
 ### `src/utils/math.js`
 - **Назначение:** Общие вспомогательные функции.
@@ -337,7 +346,7 @@ Mech Arena/
 
 ## 4. Реестр исходников
 
-Всего файлов: **34**.
+Всего файлов: **35**.
 
 | Файл | Размер | Строк | SHA-256 (первые 12 символов) |
 |---|---:|---:|---|
@@ -361,7 +370,7 @@ Mech Arena/
 | `src/fx/effects-manager.js` | 6.5 KB | 228 | `f6cc91df86db` |
 | `src/fx/particle.js` | 1.3 KB | 50 | `3a868287d96a` |
 | `src/fx/shockwave.js` | 727.0 B | 28 | `67ee7e7e1a65` |
-| `src/game/game.js` | 27.9 KB | 909 | `8ca04369a16f` |
+| `src/game/game.js` | 27.6 KB | 901 | `4a55de30547d` |
 | `src/game/spawn-manager.js` | 7.5 KB | 209 | `4102ec94b805` |
 | `src/game/wave-manager.js` | 10.4 KB | 249 | `fef9228b88a4` |
 | `src/input/input-manager.js` | 5.3 KB | 192 | `151e7c16b6a3` |
@@ -370,8 +379,9 @@ Mech Arena/
 | `src/render/hud-renderer.js` | 22.2 KB | 698 | `ba0b421120ad` |
 | `src/render/screen-manager.js` | 1.6 KB | 49 | `899ee0ef6b27` |
 | `src/systems/equipment-system.js` | 4.2 KB | 114 | `9332894cd6ce` |
-| `src/systems/item-system.js` | 3.9 KB | 124 | `375150029e8f` |
+| `src/systems/item-system.js` | 3.1 KB | 96 | `625b0aa1c716` |
 | `src/systems/modifier-system.js` | 2.4 KB | 72 | `02b94d6bd198` |
+| `src/systems/parts-pool.js` | 3.2 KB | 82 | `eb9df0bde645` |
 | `src/utils/math.js` | 272.0 B | 8 | `2b10d2cb189d` |
 | `src/utils/ui-layout.js` | 2.4 KB | 89 | `cf4b0d7b01ea` |
 | `style.css` | 1.4 KB | 69 | `d2022b4ce249` |
@@ -379,8 +389,8 @@ Mech Arena/
 ## 5. Снимок исходников
 
 - Папка со снимком: `D:\Новая папка\gamedev\Mech Arena\summary_source`
-- Успешно скопировано файлов: **34 из 34**
-- Общий размер снимка: **171.4 KB**
+- Успешно скопировано файлов: **35 из 35**
+- Общий размер снимка: **173.6 KB**
 - Исходники копируются без программного обрезания.
 
 ## 6. Инструкция для AI-ассистента
