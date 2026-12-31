@@ -1,6 +1,6 @@
 import { CONFIG } from '../config/config.js';
 import { WEAPONS } from '../config/weapons.js';
-import { ITEMS } from '../config/items.js';
+import { ITEMS, SYNERGIES } from '../config/items.js';
 import { clamp } from '../utils/math.js';
 import {
   getWeaponSlotRect,
@@ -121,6 +121,7 @@ export class Game {
   /**
    * Пересчитать итоговые статы из базы + модификаторов ЭКИПИРОВАННЫХ предметов.
    * Модификаторы с weaponKey фильтруются: применяются только к своему стволу.
+   * Синергии оборудования добавляются в playerMods и масштабируются стаками.
    */
   _recomputeStats() {
     const equippedIds = this.equipmentSystem.getEquippedItemIds();
@@ -140,7 +141,10 @@ export class Game {
       explosiveRadius: 0,
       droneCount: 0,
     };
-    const playerMods = this.itemSystem.getModifiers(null, equippedIds);
+    const playerMods = [
+      ...this.itemSystem.getModifiers(null, equippedIds),
+      ...this._getSynergyModifiers(equippedIds),
+    ];
     this.playerStats = this.modifierSystem.resolve({ player: playerBase }, playerMods).player;
     this.player.applyStats(this.playerStats);
 
@@ -176,6 +180,55 @@ export class Game {
       this.weaponStats[key] = resolved;
       this.weapons[key].applyStats(resolved);
     }
+  }
+
+  /**
+   * Собрать модификаторы активных синергий.
+   * Синергия активна, только если все requires-предметы экипированы
+   * и имеют достаточное количество стаков.
+   */
+  _getSynergyModifiers(equippedIds) {
+    const equipped = new Set(equippedIds);
+    const mods = [];
+
+    for (const syn of Object.values(SYNERGIES)) {
+      let active = true;
+
+      for (const [itemId, minStacks] of Object.entries(syn.requires)) {
+        if (!equipped.has(itemId)) {
+          active = false;
+          break;
+        }
+        if (this.itemSystem.getStacks(itemId) < minStacks) {
+          active = false;
+          break;
+        }
+      }
+
+      if (!active) continue;
+
+      const stacks = syn.scalingItem
+        ? this.itemSystem.getStacks(syn.scalingItem)
+        : 1;
+      if (stacks <= 0) continue;
+
+      for (const m of syn.modifiers) {
+        mods.push({ ...m, value: this._scaleSynergyModifier(m, stacks) });
+      }
+    }
+
+    return mods;
+  }
+
+  /**
+   * Масштабирование модификатора синергии стаками.
+   * add:  value * stacks
+   * mult: 1 + (value - 1) * stacks
+   */
+  _scaleSynergyModifier(mod, stacks) {
+    if (mod.op === 'add')  return mod.value * stacks;
+    if (mod.op === 'mult') return 1 + (mod.value - 1) * stacks;
+    return mod.value;
   }
 
   /**

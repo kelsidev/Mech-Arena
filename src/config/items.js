@@ -22,7 +22,7 @@ export const ITEMS = {
   // === Оружие: скорострельность ===
   overcharger: {
     id: 'overcharger', name: 'Overcharger',
-    desc: '+20% скорострельности',
+    desc: '+20% скорострельности. С Electric Core: +5% шанса и +2 урона цепной молнии за стак.',
     rarity: 'common', type: 'weaponMod', maxStacks: 3,
     modifiers: [{ target: 'weapon.fireRate', op: 'mult', value: 1.20 }],
   },
@@ -51,7 +51,7 @@ export const ITEMS = {
   },
   heavy_rounds: {
     id: 'heavy_rounds', name: 'Heavy Rounds',
-    desc: '+20% урона, −10% скорострельности',
+    desc: '+20% урона, −10% скорострельности. С Explosive Core: +4 урона и +6 радиуса взрыва за стак.',
     rarity: 'common', type: 'weaponMod', maxStacks: 2,
     modifiers: [
       { target: 'weapon.damage', op: 'mult', value: 1.20 },
@@ -165,7 +165,7 @@ export const ITEMS = {
   },
   explosive_core: {
     id: 'explosive_core', name: 'Explosive Core',
-    desc: 'Враги взрываются при смерти: 15 урона, радиус 40',
+    desc: 'Враги взрываются при смерти: 15 урона, радиус 40. С Heavy Rounds: +4 урона и +6 радиуса за стак Heavy Rounds.',
     rarity: 'epic', type: 'module', maxStacks: 1,
     modifiers: [
       { target: 'player.explosiveDamage', op: 'add', value: 15 },
@@ -174,12 +174,47 @@ export const ITEMS = {
   },
   electric_core: {
     id: 'electric_core', name: 'Electric Core',
-    desc: '15% шанс цепной молнии: 8 урона, радиус 60',
+    desc: '15% шанс цепной молнии: 8 урона, радиус 60. С Overcharger: +5% шанса и +2 урона за стак Overcharger.',
     rarity: 'epic', type: 'module', maxStacks: 1,
     modifiers: [
       { target: 'player.chainChance', op: 'add', value: 0.15 },
       { target: 'player.chainDamage', op: 'add', value: 8 },
       { target: 'player.chainRadius', op: 'add', value: 60 },
+    ],
+  },
+};
+
+// Синергии оборудования.
+// Проверяются по экипированным предметам; scalingItem — предмет,
+// стаки которого масштабируют add/mult-значения синергии.
+export const SYNERGIES = {
+  overcharged_arc: {
+    id: 'overcharged_arc',
+    name: 'Overcharged Arc',
+    desc: 'Electric Core + Overcharger: каждый стак Overcharger даёт +5% шанса и +2 урона цепной молнии.',
+    requires: {
+      electric_core: 1,
+      overcharger: 1,
+    },
+    scalingItem: 'overcharger',
+    modifiers: [
+      { target: 'player.chainChance', op: 'add', value: 0.05 },
+      { target: 'player.chainDamage', op: 'add', value: 2 },
+    ],
+  },
+
+  shaped_charges: {
+    id: 'shaped_charges',
+    name: 'Shaped Charges',
+    desc: 'Explosive Core + Heavy Rounds: каждый стак Heavy Rounds даёт +4 урона и +6 радиуса взрыва.',
+    requires: {
+      explosive_core: 1,
+      heavy_rounds: 1,
+    },
+    scalingItem: 'heavy_rounds',
+    modifiers: [
+      { target: 'player.explosiveDamage', op: 'add', value: 4 },
+      { target: 'player.explosiveRadius', op: 'add', value: 6 },
     ],
   },
 };
