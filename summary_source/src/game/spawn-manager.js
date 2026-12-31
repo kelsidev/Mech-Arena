@@ -13,15 +13,17 @@ import { Enemy } from '../entities/enemy.js';
  * выбирая безопасную точку (не рядом с игроком и не поверх других врагов).
  *
  * Поддерживает типы врагов через spec.scoutCount, spec.rangedCount,
- * spec.bomberCount и spec.heavyCount:
+ * spec.bomberCount, spec.heavyCount и spec.bossCount:
+ *  - до bossCount   — боссы (boss), появляются первыми в волне;
  *  - до scoutCount  — разведчики (scout);
  *  - до rangedCount — дальнобойные (ranged);
  *  - до bomberCount — подрывники (bomber);
  *  - до heavyCount  — тяжёлые (heavy);
  *  - остальные      — chaser.
  * Выбор типа — вероятностный, с форсированием квоты к концу волны.
- * Квоты не пересекаются: scoutCount + rangedCount + bomberCount + heavyCount
- * <= enemies (это гарантирует getWaveDefinition в waves.js).
+ * Квоты не пересекаются: scoutCount + rangedCount + bomberCount +
+ * heavyCount + bossCount <= enemies (это гарантирует getWaveDefinition
+ * в waves.js).
  *
  * Не мутирует массив enemies — возвращает массив созданных Enemy.
  *
@@ -56,6 +58,7 @@ export class SpawnManager {
     this.rangedToSpawn = 0;  // сколько ещё дальнобойных осталось выдать
     this.bombersToSpawn = 0; // сколько ещё подрывников осталось выдать
     this.heavyToSpawn = 0;   // сколько ещё тяжёлых осталось выдать
+    this.bossToSpawn = 0;    // сколько ещё боссов осталось выдать
     this.spawnTimer = 0;
     this.spawnInterval = CONFIG.waveSpawnInterval;
   }
@@ -70,7 +73,7 @@ export class SpawnManager {
   /**
    * Задать спеку текущей волны.
    * @param {{enemies:number, scoutCount?:number, rangedCount?:number,
-   *          bomberCount?:number, heavyCount?:number,
+   *          bomberCount?:number, heavyCount?:number, bossCount?:number,
    *          hpMult?:number, speedMult?:number,
    *          spawnIntervalMult?:number, contactDamage?:number,
    *          attackCooldownDuration?:number, isBoss?:boolean, label?:string}} spec
@@ -98,6 +101,12 @@ export class SpawnManager {
     this.heavyToSpawn = Math.min(
       this.totalToSpawn - this.scoutsToSpawn - this.rangedToSpawn - this.bombersToSpawn,
       spec.heavyCount ?? 0
+    );
+    // boss-квота не должна превышать остаток слотов после остальных типов.
+    this.bossToSpawn = Math.min(
+      this.totalToSpawn - this.scoutsToSpawn - this.rangedToSpawn -
+        this.bombersToSpawn - this.heavyToSpawn,
+      spec.bossCount ?? 0
     );
 
     // Свой интервал на волну (меньше 1 = спавн плотнее).
@@ -155,6 +164,7 @@ export class SpawnManager {
     else if (type === 'ranged') this.rangedToSpawn--;
     else if (type === 'bomber') this.bombersToSpawn--;
     else if (type === 'heavy') this.heavyToSpawn--;
+    else if (type === 'boss') this.bossToSpawn--;
 
     this.spawnTimer = 0;
     this.enemiesToSpawn--;
@@ -170,17 +180,18 @@ export class SpawnManager {
 
   /**
    * Выбор типа врага для очередного спавна
-   * (5 типов: scout / ranged / bomber / heavy / chaser).
+   * (6 типов: boss / scout / ranged / bomber / heavy / chaser).
    *
    * Логика:
+   *  - есть невыданный босс → boss (босс появляется первым);
    *  - нет квот → chaser;
    *  - оставшихся слотов <= суммарной квоте → обязаны выбрать из квоты
    *    (иначе квоты не будут выполнены к концу волны);
    *  - иначе — вероятностный выбор пропорционально квоте/remaining.
    *
    * Инвариант: scoutsToSpawn + rangedToSpawn + bombersToSpawn + heavyToSpawn
-   * <= enemiesToSpawn. Он поддерживается корректным декрементом и начальной
-   * установкой квот.
+   * + bossToSpawn <= enemiesToSpawn. Он поддерживается корректным декрементом
+   * и начальной установкой квот.
    */
   _pickEnemyType() {
     const remaining = this.enemiesToSpawn;
@@ -188,6 +199,11 @@ export class SpawnManager {
     const rangedLeft = this.rangedToSpawn;
     const bomberLeft = this.bombersToSpawn;
     const heavyLeft = this.heavyToSpawn;
+    const bossLeft = this.bossToSpawn;
+
+    // Босс — первым в своей волне (драматичное появление и сразу угроза).
+    if (bossLeft > 0) return 'boss';
+
     const quotaLeft = scoutLeft + rangedLeft + bomberLeft + heavyLeft;
 
     if (quotaLeft <= 0) return 'chaser';

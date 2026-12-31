@@ -10,6 +10,9 @@
 //   rangedCount           — сколько из них — дальнобойные (ranged)
 //   bomberCount           — сколько из них — подрывники (bomber)
 //   heavyCount            — сколько из них — тяжёлые (heavy)
+//   bossCount             — сколько из них — боссы (boss); босс добавляется
+//                           сверх обычного состава, поэтому enemies уже
+//                           включает bossCount
 //   (остальные — chaser)
 //   hpMult                — множитель HP (от CONFIG.enemyMaxHp)
 //   speedMult             — множитель скорости (от CONFIG.enemySpeed)
@@ -111,13 +114,17 @@ export function getWaveDefinition(waveNum) {
   );
 
   const isBoss = s.boss.every > 0 && n % s.boss.every === 0;
+  const bossCount = isBoss ? 1 : 0;
 
   const def = {
-    enemies,
+    // Босс добавляется сверх обычного состава волны (квоты считались
+    // по enemies без босса), поэтому итоговое enemies включает bossCount.
+    enemies: enemies + bossCount,
     scoutCount,
     rangedCount,
     bomberCount,
     heavyCount,
+    bossCount,
     hpMult: isBoss ? +(hpMult * s.boss.hpMult).toFixed(3) : hpMult,
     speedMult: isBoss ? +(speedMult * s.boss.speedMult).toFixed(3) : speedMult,
     spawnIntervalMult,

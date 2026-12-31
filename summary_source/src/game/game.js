@@ -455,7 +455,7 @@ export class Game {
     this.sound.playZap();
 
     if (best.isDead) {
-      this.effects.spawnExplosion(best.x, best.y, 1);
+      this.effects.spawnExplosion(best.x, best.y, best.type === 'boss' ? 2 : 1);
       this.sound.playExplosion();
     }
 
@@ -981,7 +981,7 @@ export class Game {
             }
 
             if (e.isDead) {
-              this.effects.spawnExplosion(e.x, e.y, 1);
+              this.effects.spawnExplosion(e.x, e.y, e.type === 'boss' ? 2 : 1);
               this.sound.playExplosion();
             }
 

@@ -199,4 +199,58 @@ export const ENEMY_TYPES = {
     blastRadius: 52,             // px — радиус взрыва
     blastDamageMult: 1.6,        // × baseContactDamage (волновой contactDamage)
   },
+  boss: {
+    // Босс: крупный противник с двумя атаками и сменой фазы.
+    // Фаза 1 (HP > enrageThreshold): сближается; на средней дистанции
+    // останавливается и после короткого телеграфа (volleyWindup) делает
+    // веерный залп снарядов; вблизи запускает слэм по площади (как heavy,
+    // но с большим радиусом и замахом).
+    // Фаза 2 (HP <= enrageThreshold): ускоряется, быстрее перезаряжает
+    // атаки и наносит больше урона; залп превращается в круговой обстрел
+    // (enragedRingCount снарядов с вращением).
+    speedMult: 0.5,
+    hpMult: 8.0,
+    attackCooldownMult: 3.5,
+    contactDamageMult: 1.0,      // прямой контактный урон не используется
+    sizeMult: 4.0,               // тело 48px — крупный силуэт
+    damageTakenMult: 0.8,        // броня
+    rewardMult: 15,              // металлолом за уничтожение
+
+    bodyColor: '#2b2230',
+    bodyColorInner: '#3c2f44',
+    accentColor: '#d94f2b',
+    eyeColor: '#ffdd66',
+    enragedBodyColor: '#3d1f24',
+    enragedBodyColorInner: '#5a2a2a',
+    enragedAccentColor: '#ff7a2b',
+
+    // Слэм (ближняя атака).
+    slamRange: 64,               // px — дистанция запуска слэма
+    slamRadius: 76,              // px — радиус поражения
+    slamDamageMult: 1.5,         // × baseContactDamage
+    slamWindup: 0.8,             // сек — телеграф (130 px/s × 0.8s = 104px > 76+6)
+    slamEffectScale: 1.6,        // масштаб визуального взрыва
+
+    // Залп (дальняя атака).
+    volleyRange: 230,            // px — максимальная дистанция стрельбы
+    volleyMinDistance: 64,       // px — вплотную босс предпочитает слэм
+    volleyWindup: 0.45,          // сек — телеграф залпа
+    volleyCount: 5,              // снарядов в веере фазы 1
+    volleySpread: 0.65,          // рад — полный угол веера
+    projectileSpeed: 135,        // px/s
+    projectileDamageMult: 0.9,   // × baseContactDamage
+    projectileSize: 5,
+    projectileLife: 3.5,
+    projectileColor: '#ff8a3d',
+
+    // Фаза 2 (ярость).
+    enrageThreshold: 0.6,        // доля HP, при которой включается фаза 2
+    enrageSpeedMult: 1.35,
+    enrageCooldownMult: 0.6,
+    enrageDamageMult: 1.15,
+    enrageProjectileSpeedMult: 1.15,
+    enragedRingCount: 10,        // снарядов в круговом залпе фазы 2
+    ringRotationSpeed: 0.8,      // рад/с — вращение рисунка кругового залпа
+    enragePulseTime: 0.5,        // сек — визуальный импульс смены фазы
+  },
 };
