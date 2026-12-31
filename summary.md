@@ -1,6 +1,6 @@
 # Контекст проекта `Mech Arena`
 
-_Сгенерировано: 2026-12-31 14:06:55_
+_Сгенерировано: 2026-12-31 15:01:27_
 _Корневая папка: `D:\Новая папка\gamedev\Mech Arena`_
 
 > Описания файлов приблизительные и предназначены для предварительного выбора модулей. Это не замена чтению исходного кода.
@@ -9,7 +9,7 @@ _Корневая папка: `D:\Новая папка\gamedev\Mech Arena`_
 
 Содержимое документов не дублируется. Прикладывай нужную документацию отдельно, если задача зависит от неё:
 
-- `project.txt` — 3.7 KB, строк: 61
+- `project.txt` — 28.7 KB, строк: 417
 
 ## 2. Структура проекта
 
@@ -34,7 +34,7 @@ Mech Arena/
 │   │   ├── enemy.js (4.8 KB)
 │   │   ├── item-pickup.js (1.9 KB)
 │   │   ├── mine.js (2.7 KB)
-│   │   ├── player.js (7.7 KB)
+│   │   ├── player.js (8.0 KB)
 │   │   └── weapon.js (5.9 KB)
 │   ├── fx/
 │   │   ├── effects-manager.js (8.3 KB)
@@ -81,7 +81,7 @@ Mech Arena/
 │   │   │   ├── enemy.js (4.8 KB)
 │   │   │   ├── item-pickup.js (1.9 KB)
 │   │   │   ├── mine.js (2.7 KB)
-│   │   │   ├── player.js (7.7 KB)
+│   │   │   ├── player.js (8.0 KB)
 │   │   │   └── weapon.js (5.9 KB)
 │   │   ├── fx/
 │   │   │   ├── effects-manager.js (8.3 KB)
@@ -114,7 +114,7 @@ Mech Arena/
 ├── index.html (1.0 KB)
 ├── LICENSE (1.1 KB)
 ├── make_summary.py (23.8 KB)
-├── project.txt (3.7 KB)
+├── project.txt (28.7 KB)
 └── style.css (1.4 KB)
 ```
 
@@ -221,7 +221,7 @@ Mech Arena/
 ### `src/entities/player.js`
 - **Назначение:** Логика, состояние или поведение игрока.
 - **Основание:** эвристика по имени и расположению
-- **Размер:** 7.7 KB; строк: 240
+- **Размер:** 8.0 KB; строк: 247
 - **Обнаруженные функции/классы:** `Player`
 - **Локальные зависимости:** `src/config/config.js`, `src/utils/math.js`
 
@@ -374,7 +374,7 @@ Mech Arena/
 | `src/entities/enemy.js` | 4.8 KB | 169 | `61f8d852bbd0` |
 | `src/entities/item-pickup.js` | 1.9 KB | 61 | `0f9e1428e303` |
 | `src/entities/mine.js` | 2.7 KB | 87 | `c0dc73315a81` |
-| `src/entities/player.js` | 7.7 KB | 240 | `edc3d4f90452` |
+| `src/entities/player.js` | 8.0 KB | 247 | `e246fbf97e68` |
 | `src/entities/weapon.js` | 5.9 KB | 161 | `ae161394f784` |
 | `src/fx/effects-manager.js` | 8.3 KB | 295 | `d955443f2681` |
 | `src/fx/particle.js` | 1.3 KB | 50 | `3a868287d96a` |
@@ -399,7 +399,7 @@ Mech Arena/
 
 - Папка со снимком: `D:\Новая папка\gamedev\Mech Arena\summary_source`
 - Успешно скопировано файлов: **36 из 36**
-- Общий размер снимка: **193.0 KB**
+- Общий размер снимка: **193.4 KB**
 - Исходники копируются без программного обрезания.
 
 ## 6. Инструкция для AI-ассистента

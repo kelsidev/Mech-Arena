@@ -44,6 +44,7 @@ export class Player {
   /** Применить итоговые статы (из ModifierSystem). Сохраняет runtime. */
   applyStats(stats) {
     const prevMaxHp = this.maxHp;
+    const prevShieldMax = this.shieldMax;
 
     this.speed = stats.speed ?? this.speed;
     this.maxHp = stats.maxHp ?? this.maxHp;
@@ -64,6 +65,12 @@ export class Player {
       this.hp = Math.min(this.maxHp, this.hp + (this.maxHp - prevMaxHp));
     }
     this.hp = clamp(this.hp, 0, this.maxHp);
+
+    // Прирост максимума щита сразу заполняет дельту (feel-good при подборе
+    // Shield Generator — иначе первый щит появлялся бы только через 8 с).
+    if (this.shieldMax > prevShieldMax) {
+      this.addShield(this.shieldMax - prevShieldMax);
+    }
     this.shield = Math.min(this.shield, this.shieldMax);
     if (this.shield < 0) this.shield = 0;
   }
