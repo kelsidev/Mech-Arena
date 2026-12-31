@@ -153,15 +153,37 @@ export class Game {
     }
   }
 
+  /**
+   * Мультивыбор улучшений в паузе между волнами.
+   * Каждый клик/клавиша 1/2/3 добавляет предмет (стаки растут),
+   * пока не исчерпан лимит picksLeft. Карточка после выбора блокируется.
+   */
   _selectChoice(index) {
-    if (!this.pendingChoice) return;
-    const item = this.pendingChoice.items[index];
+    const pc = this.pendingChoice;
+    if (!pc) return;
+    if (pc.picked?.has(index)) return;
+    if (pc.picksLeft <= 0) return;
+
+    const item = pc.items[index];
     if (!item) return;
 
-    this.itemSystem.addItem(item.id);
-    this._recomputeStats();
-    this.pendingChoice = null;
+    const added = this.itemSystem.addItem(item.id);
+    if (!added) return; // предмет уже достиг maxStacks (защита)
 
+    this._recomputeStats();
+
+    pc.picked.add(index);
+    pc.picksLeft -= 1;
+
+    if (pc.picksLeft <= 0) {
+      this._finishChoice();
+    }
+  }
+
+  /** Досрочно закрыть выбор (по Enter/Space или когда picksLeft исчерпан). */
+  _finishChoice() {
+    if (!this.pendingChoice) return;
+    this.pendingChoice = null;
     if (this.waveManager.isIntermission) {
       this.waveManager.endIntermission();
     }
@@ -353,6 +375,9 @@ export class Game {
       if (this.input.wasPressed('Digit1')) this._selectChoice(0);
       if (this.input.wasPressed('Digit2')) this._selectChoice(1);
       if (this.input.wasPressed('Digit3')) this._selectChoice(2);
+      if (this.input.wasPressed('Enter') || this.input.wasPressed('Space')) {
+        this._finishChoice();
+      }
       this.effects.update(dt);
       this.input.endFrame();
       return;
@@ -486,9 +511,19 @@ export class Game {
       console.log('[Items] Нет доступных предметов — пропускаем выбор.');
       return;
     }
-    this.pendingChoice = { items, nextWaveNum };
-    console.log(`[Items] Выбор улучшения перед волной ${nextWaveNum}:`,
-      items.map(i => i.name).join(', '));
+    // Лимит выбираемых улучшений за паузу (настраивается в CONFIG).
+    const picksTotal = Math.min(CONFIG.picksPerIntermission ?? 2, items.length);
+    this.pendingChoice = {
+      items,
+      nextWaveNum,
+      picksTotal,
+      picksLeft: picksTotal,
+      picked: new Set(),
+    };
+    console.log(
+      `[Items] Выбор улучшений (${picksTotal} из ${items.length}) перед волной ${nextWaveNum}:`,
+      items.map(i => i.name).join(', ')
+    );
   }
 
   _onIntermissionEnd(nextWaveNum) {

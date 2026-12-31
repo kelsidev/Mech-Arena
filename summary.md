@@ -1,6 +1,6 @@
 # Контекст проекта `Mech Arena`
 
-_Сгенерировано: 2026-12-31 11:16:50_
+_Сгенерировано: 2026-12-31 11:56:56_
 _Корневая папка: `D:\Новая папка\gamedev\Mech Arena`_
 
 > Описания файлов приблизительные и предназначены для предварительного выбора модулей. Это не замена чтению исходного кода.
@@ -40,14 +40,14 @@ Mech Arena/
 │   │   ├── particle.js (1.3 KB)
 │   │   └── shockwave.js (727.0 B)
 │   ├── game/
-│   │   ├── game.js (24.5 KB)
+│   │   ├── game.js (25.8 KB)
 │   │   ├── spawn-manager.js (7.5 KB)
 │   │   └── wave-manager.js (10.4 KB)
 │   ├── input/
 │   │   └── input-manager.js (5.3 KB)
 │   ├── render/
 │   │   ├── arena-renderer.js (1.3 KB)
-│   │   ├── hud-renderer.js (19.1 KB)
+│   │   ├── hud-renderer.js (20.1 KB)
 │   │   └── screen-manager.js (1.6 KB)
 │   ├── systems/
 │   │   ├── item-system.js (2.3 KB)
@@ -84,14 +84,14 @@ Mech Arena/
 │   │   │   ├── particle.js (1.3 KB)
 │   │   │   └── shockwave.js (727.0 B)
 │   │   ├── game/
-│   │   │   ├── game.js (24.5 KB)
+│   │   │   ├── game.js (25.8 KB)
 │   │   │   ├── spawn-manager.js (7.5 KB)
 │   │   │   └── wave-manager.js (10.4 KB)
 │   │   ├── input/
 │   │   │   └── input-manager.js (5.3 KB)
 │   │   ├── render/
 │   │   │   ├── arena-renderer.js (1.3 KB)
-│   │   │   ├── hud-renderer.js (19.1 KB)
+│   │   │   ├── hud-renderer.js (20.1 KB)
 │   │   │   └── screen-manager.js (1.6 KB)
 │   │   ├── systems/
 │   │   │   ├── item-system.js (2.3 KB)
@@ -242,7 +242,7 @@ Mech Arena/
 ### `src/game/game.js`
 - **Назначение:** Игровая логика или управление игровым процессом.
 - **Основание:** эвристика по имени и расположению
-- **Размер:** 24.5 KB; строк: 805
+- **Размер:** 25.8 KB; строк: 840
 - **Обнаруженные функции/классы:** `Game`
 - **Локальные зависимости:** `src/config/config.js`, `src/config/weapons.js`, `src/config/items.js`, `src/utils/math.js`, `src/utils/ui-layout.js`, `src/entities/player.js`, `src/entities/weapon.js`, `src/entities/item-pickup.js`, `src/fx/effects-manager.js`, `src/render/arena-renderer.js`, `src/render/hud-renderer.js`, `src/game/spawn-manager.js`, `src/game/wave-manager.js`, `src/systems/modifier-system.js`, `src/systems/item-system.js`
 
@@ -284,7 +284,7 @@ Mech Arena/
 ### `src/render/hud-renderer.js`
 - **Назначение:** Отрисовка сцены или графических объектов.
 - **Основание:** эвристика по имени и расположению
-- **Размер:** 19.1 KB; строк: 613
+- **Размер:** 20.1 KB; строк: 639
 - **Обнаруженные функции/классы:** `HudRenderer`
 - **Локальные зависимости:** `src/config/config.js`, `src/config/items.js`, `src/utils/ui-layout.js`, `src/game/wave-manager.js`
 
@@ -352,13 +352,13 @@ Mech Arena/
 | `src/fx/effects-manager.js` | 6.5 KB | 228 | `f6cc91df86db` |
 | `src/fx/particle.js` | 1.3 KB | 50 | `3a868287d96a` |
 | `src/fx/shockwave.js` | 727.0 B | 28 | `67ee7e7e1a65` |
-| `src/game/game.js` | 24.5 KB | 805 | `2bd5473b7d43` |
+| `src/game/game.js` | 25.8 KB | 840 | `7ec6ecab265c` |
 | `src/game/spawn-manager.js` | 7.5 KB | 209 | `4102ec94b805` |
 | `src/game/wave-manager.js` | 10.4 KB | 249 | `fef9228b88a4` |
 | `src/input/input-manager.js` | 5.3 KB | 192 | `151e7c16b6a3` |
 | `src/main.js` | 1.5 KB | 44 | `71851feb9aaf` |
 | `src/render/arena-renderer.js` | 1.3 KB | 41 | `9d5f60b23dea` |
-| `src/render/hud-renderer.js` | 19.1 KB | 613 | `8c6b55fb0796` |
+| `src/render/hud-renderer.js` | 20.1 KB | 639 | `bd77671b9bd8` |
 | `src/render/screen-manager.js` | 1.6 KB | 49 | `899ee0ef6b27` |
 | `src/systems/item-system.js` | 2.3 KB | 82 | `e5bd59b9c2ef` |
 | `src/systems/modifier-system.js` | 2.4 KB | 72 | `02b94d6bd198` |
@@ -370,7 +370,7 @@ Mech Arena/
 
 - Папка со снимком: `D:\Новая папка\gamedev\Mech Arena\summary_source`
 - Успешно скопировано файлов: **33 из 33**
-- Общий размер снимка: **155.5 KB**
+- Общий размер снимка: **157.8 KB**
 - Исходники копируются без программного обрезания.
 
 ## 6. Инструкция для AI-ассистента

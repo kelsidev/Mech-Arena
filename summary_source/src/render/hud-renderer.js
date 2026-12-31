@@ -404,7 +404,7 @@ export class HudRenderer {
     ctx.textBaseline = 'top';
   }
 
-  /** UI выбора улучшения (между волнами): 3 карточки + подсказка. */
+  /** UI выбора улучшений (между волнами): мультивыбор карточек. */
   _renderChoiceUI(ctx) {
     const choice = this.game.pendingChoice;
     if (!choice) return;
@@ -413,11 +413,14 @@ export class HudRenderer {
     ctx.fillRect(0, 0, CONFIG.baseWidth, CONFIG.baseHeight);
 
     const cx = CONFIG.baseWidth / 2;
+    const pickedCount = choice.picked ? choice.picked.size : 0;
+    const total = choice.picksTotal ?? 1;
+
     ctx.font = 'bold 12px monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#e8b44a';
-    ctx.fillText('ВЫБЕРИТЕ УЛУЧШЕНИЕ', cx, 76);
+    ctx.fillText(`ВЫБЕРИТЕ УЛУЧШЕНИЯ  (${pickedCount}/${total})`, cx, 76);
 
     for (let i = 0; i < choice.items.length; i++) {
       const item = choice.items[i];
@@ -429,7 +432,7 @@ export class HudRenderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#8a90a0';
-    ctx.fillText('Клавиши 1 / 2 / 3 или клик по карточке', cx, 200);
+    ctx.fillText('1 / 2 / 3 или клик — выбрать · ENTER / SPACE — подтвердить', cx, 200);
 
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
@@ -438,39 +441,62 @@ export class HudRenderer {
   _renderChoiceCard(ctx, item, r, index) {
     const rarity = ITEM_RARITY[item.rarity];
     const { x, y, w, h } = r;
+    const choice = this.game.pendingChoice;
+    const isPicked = !!choice?.picked?.has(index);
 
-    ctx.fillStyle = 'rgba(15, 20, 25, 0.95)';
+    // Фон
+    ctx.fillStyle = isPicked ? 'rgba(15, 20, 25, 0.55)' : 'rgba(15, 20, 25, 0.95)';
     ctx.fillRect(x, y, w, h);
 
-    ctx.strokeStyle = rarity.border;
+    // Рамка
+    ctx.strokeStyle = isPicked ? '#3d4653' : rarity.border;
     ctx.lineWidth = 2;
     ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
 
-    ctx.fillStyle = rarity.color;
+    // Полоса редкости
+    ctx.fillStyle = isPicked ? '#3d4653' : rarity.color;
     ctx.fillRect(x + 2, y + 2, w - 4, 4);
 
+    // Индекс
     ctx.font = 'bold 9px monospace';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.fillStyle = rarity.color;
+    ctx.fillStyle = isPicked ? '#5a5f6a' : rarity.color;
     ctx.fillText(`[${index + 1}]`, x + 4, y + 8);
 
+    // Название
     ctx.font = 'bold 8px monospace';
-    ctx.fillStyle = '#fff6d0';
+    ctx.fillStyle = isPicked ? '#8a90a0' : '#fff6d0';
     ctx.fillText(item.name, x + 4, y + 22);
 
+    // Текущие стаки
     const stacks = this.game.itemSystem.getStacks(item.id);
     if (stacks > 0) {
       ctx.font = '7px monospace';
       ctx.textAlign = 'right';
-      ctx.fillStyle = '#e8b44a';
+      ctx.fillStyle = isPicked ? '#5a5f6a' : '#e8b44a';
       ctx.fillText(`x${stacks}`, x + w - 4, y + 22);
       ctx.textAlign = 'left';
     }
 
+    // Описание
     ctx.font = '7px monospace';
-    ctx.fillStyle = '#8a90a0';
+    ctx.fillStyle = isPicked ? '#5a5f6a' : '#8a90a0';
     this._wrapText(ctx, item.desc, x + 4, y + 34, w - 8, 8);
+
+    // Наложение «ВЫБРАНО»
+    if (isPicked) {
+      ctx.fillStyle = 'rgba(78, 195, 107, 0.18)';
+      ctx.fillRect(x + 1, y + 1, w - 2, h - 2);
+
+      ctx.font = 'bold 10px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#4ec36b';
+      ctx.fillText('✓ ВЫБРАНО', x + w / 2, y + h / 2);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+    }
   }
 
   _wrapText(ctx, text, x, y, maxWidth, lineHeight) {
