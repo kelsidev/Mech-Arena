@@ -108,3 +108,12 @@ export function getMineSlotRect(index) {
     h: iconSize,
   };
 }
+
+// Главное меню. Одна точка правды для рендера (MenuRenderer) и hit-теста (Game).
+export const MENU_LAYOUT = {
+  titleY: 52,
+  playButton:     { x: 150, y: 106, w: 180, h: 36 },
+  controlsButton: { x: 150, y: 150, w: 180, h: 32 },
+  controlsPanel:  { x: 76,  y: 16,  w: 328, h: 236 },
+  backButton:     { x: 170, y: 204, w: 140, h: 32 },
+};

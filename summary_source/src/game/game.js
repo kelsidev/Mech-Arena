@@ -8,6 +8,7 @@ import {
   getEquipSlotRect,
   getInventoryCellRect,
   INVENTORY_GRID,
+  MENU_LAYOUT,
 } from '../utils/ui-layout.js';
 import { Player } from '../entities/player.js';
 import { Weapon } from '../entities/weapon.js';
@@ -16,6 +17,7 @@ import { Mine } from '../entities/mine.js';
 import { EffectsManager } from '../fx/effects-manager.js';
 import { renderArena } from '../render/arena-renderer.js';
 import { HudRenderer } from '../render/hud-renderer.js';
+import { MenuRenderer } from '../render/menu-renderer.js';
 import { SpawnManager } from './spawn-manager.js';
 import { WaveManager } from './wave-manager.js';
 import { ModifierSystem } from '../systems/modifier-system.js';
@@ -98,6 +100,7 @@ export class Game {
 
     this.effects = new EffectsManager();
     this.hud = new HudRenderer(this);
+    this.menu = new MenuRenderer(this);
 
     this.deathTimer = 0;
 
@@ -107,6 +110,15 @@ export class Game {
     this.runTime = 0;
     this.kills = 0;
 
+    // Главное меню: забег не запускается, пока игрок не начнёт игру.
+    this.state = 'menu';
+    this.menuPanel = 'main';
+    this.menuFocus = 0;
+    this.menuTime = 0;
+    this._menuFocusBeforeControls = 0;
+    this._registerMenuButtons();
+    this.input.setActiveUIGroup('menu');
+
     this.lastTime = performance.now();
     this.raf = this.raf.bind(this);
     requestAnimationFrame(this.raf);
@@ -114,6 +126,96 @@ export class Game {
 
   get weapon() {
     return this.weapons[this.currentWeaponKey];
+  }
+
+  // === Главное меню ===
+
+  _registerMenuButtons() {
+    const play = MENU_LAYOUT.playButton;
+    this.input.addUIButton(play.x, play.y, play.w, play.h, () => {
+      if (this.state !== 'menu' || this.menuPanel !== 'main') return;
+      this.startRun();
+    }, 'menu');
+
+    const controls = MENU_LAYOUT.controlsButton;
+    this.input.addUIButton(controls.x, controls.y, controls.w, controls.h, () => {
+      if (this.state !== 'menu' || this.menuPanel !== 'main') return;
+      this._openMenuControls();
+    }, 'menu');
+
+    const back = MENU_LAYOUT.backButton;
+    this.input.addUIButton(back.x, back.y, back.w, back.h, () => {
+      if (this.state !== 'menu' || this.menuPanel !== 'controls') return;
+      this._closeMenuControls();
+    }, 'menu-controls');
+  }
+
+  _openMenuControls() {
+    this._menuFocusBeforeControls = this.menuFocus;
+    this.menuPanel = 'controls';
+    this.input.setActiveUIGroup('menu-controls');
+    this.sound.playUIClick();
+  }
+
+  _closeMenuControls() {
+    this.menuPanel = 'main';
+    this.menuFocus = this._menuFocusBeforeControls ?? 0;
+    this.input.setActiveUIGroup('menu');
+    this.sound.playUIClick();
+  }
+
+  _focusOtherMenuButton() {
+    this.menuFocus = this.menuFocus === 0 ? 1 : 0;
+    this.sound.playUIClick();
+  }
+
+  _activateMenuFocus() {
+    if (this.menuFocus === 0) {
+      this.startRun();
+      return;
+    }
+    this._openMenuControls();
+  }
+
+  /** Начать забег из главного меню. */
+  startRun() {
+    if (this.state === 'playing') return;
+
+    this.sound.playUIClick();
+    this.state = 'playing';
+    this.menuPanel = 'main';
+    this.menuFocus = 0;
+    this.input.setActiveUIGroup('game');
+    this.restartRun();
+  }
+
+  _updateMenu(dt) {
+    this.menuTime += dt;
+
+    if (this.menuPanel === 'controls') {
+      if (
+        this.input.wasPressed('Escape') ||
+        this.input.wasPressed('Enter') ||
+        this.input.wasPressed('Space') ||
+        this.input.wasPressed('Backspace')
+      ) {
+        this._closeMenuControls();
+      }
+      return;
+    }
+
+    if (
+      this.input.wasPressed('ArrowUp') ||
+      this.input.wasPressed('KeyW') ||
+      this.input.wasPressed('ArrowDown') ||
+      this.input.wasPressed('KeyS')
+    ) {
+      this._focusOtherMenuButton();
+    }
+
+    if (this.input.wasPressed('Enter') || this.input.wasPressed('Space')) {
+      this._activateMenuFocus();
+    }
   }
 
   // === Статы и предметы ===
@@ -613,6 +715,12 @@ export class Game {
   }
 
   update(dt) {
+    if (this.state === 'menu') {
+      this._updateMenu(dt);
+      this.input.endFrame();
+      return;
+    }
+
     if (this.waveManager.isComplete) {
       this._updateVictory(dt);
       this.effects.update(dt);
@@ -1070,6 +1178,12 @@ export class Game {
 
   render() {
     const ctx = this.screen.ctx;
+
+    if (this.state === 'menu') {
+      this.menu.render(ctx);
+      return;
+    }
+
     const viewW = CONFIG.baseWidth;
     const viewH = CONFIG.baseHeight;
 

@@ -173,6 +173,18 @@ export class SoundManager {
     this._playTone(t + 0.12, 'sine', 55, 20, 0.6, 0.5);
   }
 
+  /** Короткий щелчок интерфейса (кнопки меню, навигация). */
+  playUIClick() {
+    if (!this.enabled) return;
+    this.init();
+    if (!this.ctx) return;
+    this._resume();
+    const t = this.ctx.currentTime;
+
+    this._playTone(t, 'square', 720, 460, 0.055, 0.12);
+    this._playNoise(t, 0.025, 0.07, 'highpass', 2400, 2400);
+  }
+
   /** Короткая победная фанфара: C5 E5 G5 C6 + финальный подъём. */
   playVictory() {
     if (!this.enabled) return;

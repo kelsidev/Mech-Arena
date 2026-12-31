@@ -14,6 +14,10 @@ export class InputManager {
     this.mouseLeftDown = false;
 
     this.uiButtons = [];
+    // Активная группа UI-кнопок: клики получают только кнопки этой группы.
+    // Позволяет переключать контекст (меню / игра / панель управления) без
+    // удаления и повторной регистрации обработчиков.
+    this.activeUIGroup = 'game';
 
     window.addEventListener('keydown', (e) => {
       if (!this.keys.has(e.code)) {
@@ -71,12 +75,17 @@ export class InputManager {
     window.addEventListener('pointercancel', end);
   }
 
-  addUIButton(x, y, w, h, onTap) {
-    this.uiButtons.push({ x, y, w, h, onTap });
+  addUIButton(x, y, w, h, onTap, group = 'game') {
+    this.uiButtons.push({ x, y, w, h, onTap, group });
+  }
+
+  setActiveUIGroup(group) {
+    this.activeUIGroup = group;
   }
 
   _hitUIButton(baseX, baseY) {
     for (const b of this.uiButtons) {
+      if (b.group !== this.activeUIGroup) continue;
       if (baseX >= b.x && baseX <= b.x + b.w &&
           baseY >= b.y && baseY <= b.y + b.h) {
         return b;
