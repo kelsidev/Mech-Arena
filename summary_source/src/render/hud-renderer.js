@@ -34,7 +34,9 @@ export class HudRenderer {
   }
 
   /**
-   * Постоянный счётчик волны сверху по центру.
+   * Постоянный счётчик волны сверху по центру: номер, пометка «БОСС»
+   * и количество оставшихся врагов (живые + ещё не заспавненные).
+   * Счётчик врагов скрывается в INTERMISSION и VICTORY.
    * Для боссовой волны — красный цвет и пометка «БОСС».
    */
   _renderWaveInfo(ctx) {
@@ -43,29 +45,57 @@ export class HudRenderer {
 
     const def = wm.currentDefinition;
     const isBoss = !!def?.isBoss;
-    const text = isBoss
+
+    const waveText = isBoss
       ? `ВОЛНА ${wm.currentWave}/${wm.totalWaves} — БОСС`
       : `ВОЛНА ${wm.currentWave}/${wm.totalWaves}`;
+
+    const showEnemies =
+      wm.state !== WAVE_STATE.INTERMISSION &&
+      wm.state !== WAVE_STATE.VICTORY;
+
+    const remaining = showEnemies ? wm.enemiesRemaining : 0;
+    const enemyText = showEnemies ? `ВРАГОВ: ${remaining}` : '';
+    const sep = ' · ';
+
     const color = isBoss ? '#d24a4a' : '#e8b44a';
 
     ctx.font = 'bold 8px monospace';
     ctx.textBaseline = 'top';
-    ctx.textAlign = 'center';
 
-    const tw = ctx.measureText(text).width;
-    const w = Math.max(tw + 16, 72);
+    const waveW  = ctx.measureText(waveText).width;
+    const sepW   = showEnemies ? ctx.measureText(sep).width : 0;
+    const enemyW = showEnemies ? ctx.measureText(enemyText).width : 0;
+    const totalW = waveW + sepW + enemyW;
+
+    const w = Math.max(totalW + 16, 72);
     const h = 14;
     const x = CONFIG.baseWidth / 2 - w / 2;
     const y = 6;
 
     ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
     ctx.fillRect(x, y, w, h);
+
     ctx.strokeStyle = color;
     ctx.lineWidth = 1;
     ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
 
+    // Рисуем по частям, чтобы счётчик врагов можно было подсветить отдельно.
+    const textStart = CONFIG.baseWidth / 2 - totalW / 2;
+    const ty = y + 3;
+
+    ctx.textAlign = 'left';
+
     ctx.fillStyle = color;
-    ctx.fillText(text, CONFIG.baseWidth / 2, y + 3);
+    ctx.fillText(waveText, textStart, ty);
+
+    if (showEnemies) {
+      ctx.fillStyle = '#8a90a0';
+      ctx.fillText(sep, textStart + waveW, ty);
+
+      ctx.fillStyle = remaining === 0 ? '#4ec36b' : '#cfd3dc';
+      ctx.fillText(enemyText, textStart + waveW + sepW, ty);
+    }
 
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';

@@ -17,7 +17,8 @@ export const WAVE_STATE = {
  *   - волновой FSM: INITIAL_DELAY → SPAWNING → ACTIVE → INTERMISSION → ... → VICTORY;
  *   - паузу между волнами (окно под выбор улучшения);
  *   - определение «волна зачищена» (по факту: все враги волны выданы И все мертвы);
- *   - финал забега (победа).
+ *   - финал забега (победа);
+ *   - учёт оставшихся врагов текущей волны (живые + ещё не заспавненные).
  *
  * Не занимается собственно спавном — делегирует низкоуровневому SpawnManager
  * (интервал, выбор точки, создание Enemy).
@@ -65,6 +66,10 @@ export class WaveManager {
     this._waveJustCompleted = false;
     this._allWavesJustCompleted = false;
 
+    // Учёт оставшихся врагов текущей волны.
+    this._spawnedThisWave = 0;   // сколько уже выдано спавнером в этой волне
+    this._lastEnemies = null;    // ссылка на game.enemies (актуальный массив)
+
     if (this.spawnManager) this.spawnManager.reset();
   }
 
@@ -92,6 +97,23 @@ export class WaveManager {
     return this.state === WAVE_STATE.INTERMISSION ? Math.max(0, this.stateTimer) : 0;
   }
 
+  /**
+   * Сколько врагов ещё осталось в текущей волне:
+   * живые на арене + ещё не заспавненные.
+   * 0 — если волна не активна (до старта / победа) или в интермиссии.
+   */
+  get enemiesRemaining() {
+    if (this.state === WAVE_STATE.VICTORY) return 0;
+    if (this.state === WAVE_STATE.INTERMISSION) return 0;
+
+    const def = this.currentDefinition;
+    if (!def) return 0;
+
+    const alive = this._lastEnemies ? this._countAlive(this._lastEnemies) : 0;
+    const notYetSpawned = Math.max(0, def.enemies - this._spawnedThisWave);
+    return alive + notYetSpawned;
+  }
+
   /** Досрочно завершить паузу между волнами (например, после выбора улучшения). */
   endIntermission() {
     if (this.state === WAVE_STATE.INTERMISSION) {
@@ -117,6 +139,9 @@ export class WaveManager {
   update(dt, world, player, enemies, effects) {
     this._waveJustCompleted = false;
     this._allWavesJustCompleted = false;
+
+    // Сохраняем ссылку на актуальный массив врагов — нужен для enemiesRemaining.
+    this._lastEnemies = enemies;
 
     if (!this.enabled) return [];
     if (this.state === WAVE_STATE.VICTORY) return [];
@@ -152,6 +177,9 @@ export class WaveManager {
       ? this.spawnManager.update(dt, world, player, enemies, effects)
       : [];
 
+    // Учитываем, сколько врагов реально выдал спавнер в этой волне.
+    this._spawnedThisWave += spawned.length;
+
     // 5. Переход SPAWNING → ACTIVE, когда все враги волны выданы.
     if (this.state === WAVE_STATE.SPAWNING &&
         this.spawnManager && this.spawnManager.isWaveSpawned) {
@@ -174,6 +202,9 @@ export class WaveManager {
       if (this.onAllWavesComplete) this.onAllWavesComplete();
       return;
     }
+
+    // Сброс счётчика заспавненных для новой волны.
+    this._spawnedThisWave = 0;
 
     if (this.spawnManager) {
       this.spawnManager.startWave(def, waveNum, this.totalWaves);
