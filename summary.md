@@ -1,6 +1,6 @@
 # Контекст проекта `Mech Arena`
 
-_Сгенерировано: 2026-12-31 19:25:16_
+_Сгенерировано: 2026-12-31 19:44:03_
 _Корневая папка: `D:\Новая папка\gamedev\Mech Arena`_
 
 > Описания файлов приблизительные и предназначены для предварительного выбора модулей. Это не замена чтению исходного кода.
@@ -287,7 +287,7 @@ Mech Arena/
 - **Основание:** эвристика по имени и расположению
 - **Размер:** 1.5 KB; строк: 44
 - **Обнаруженные функции/классы:** `enterFullscreenAndLock`
-- **Локальные зависимости:** `src/config/config.js`, `src/config/weapons.js`, `src/audio/sound-manager.js`, `src/render/screen-manager.js`, `src/input/input-manager.js`, `src/game/game.js`
+- **Локальные зависимости:** `src/config/config.js`, `src/config/weapons.js`, `src/audio/sound-manager.js`, `src/render/screen-manager.js`
 
 ### `src/render/arena-renderer.js`
 - **Назначение:** Отрисовка сцены или графических объектов.
@@ -372,7 +372,7 @@ Mech Arena/
 | `.obsidian/appearance.json` | 48.0 B | 4 | `ebcd1ca2c711` |
 | `.obsidian/core-plugins.json` | 666.0 B | 32 | `79985eff638a` |
 | `.obsidian/workspace.json` | 5.3 KB | 196 | `450ad4b75a05` |
-| `index.html` | 1.0 KB | 30 | `fc1ccd2599bd` |
+| `index.html` | 1.0 KB | 30 | `8240d56d4735` |
 | `make_summary.py` | 23.8 KB | 478 | `cff24709d734` |
 | `src/audio/sound-manager.js` | 6.1 KB | 202 | `17bca11062e9` |
 | `src/config/config.js` | 14.4 KB | 256 | `07a2af269a08` |
@@ -393,7 +393,7 @@ Mech Arena/
 | `src/game/spawn-manager.js` | 13.2 KB | 312 | `1d43587dfa8b` |
 | `src/game/wave-manager.js` | 10.4 KB | 249 | `fef9228b88a4` |
 | `src/input/input-manager.js` | 5.9 KB | 201 | `6a2e1c38177c` |
-| `src/main.js` | 1.5 KB | 44 | `71851feb9aaf` |
+| `src/main.js` | 1.5 KB | 44 | `ce75324a8b76` |
 | `src/render/arena-renderer.js` | 1.3 KB | 41 | `9d5f60b23dea` |
 | `src/render/hud-renderer.js` | 26.9 KB | 838 | `a58fd2ac611a` |
 | `src/render/menu-renderer.js` | 13.7 KB | 450 | `626b53f216b5` |
