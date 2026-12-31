@@ -54,6 +54,10 @@ export const CONFIG = {
   mineTriggerRadius: 40,            // px — радиус срабатывания
   mineExplosionRadius: 55,          // px — радиус взрыва
   mineDamage: 30,                   // урон взрыва
+
+  // Repair Bot дрон (визуальный спутник вокруг игрока)
+  repairDroneOrbitRadius: 18,       // px — радиус орбиты
+  repairDroneOrbitSpeed: 1.5,       // рад/с — скорость вращения
 };
 
 // Смещения «пушки» для 8 направлений (используется в Player и Enemy)

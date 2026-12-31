@@ -135,6 +135,7 @@ export class Game {
       chainRadius: 0,
       explosiveDamage: 0,
       explosiveRadius: 0,
+      droneCount: 0,
     };
     const playerMods = this.itemSystem.getModifiers(null, equippedIds);
     this.playerStats = this.modifierSystem.resolve({ player: playerBase }, playerMods).player;

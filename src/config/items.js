@@ -132,7 +132,10 @@ export const ITEMS = {
     id: 'repair_bot', name: 'Repair Bot',
     desc: 'Восстанавливает 2 HP/с',
     rarity: 'rare', type: 'module', maxStacks: 2,
-    modifiers: [{ target: 'player.healPerSecond', op: 'add', value: 2 }],
+    modifiers: [
+      { target: 'player.healPerSecond', op: 'add', value: 2 },
+      { target: 'player.droneCount',   op: 'add', value: 1 },
+    ],
   },
   shield_generator: {
     id: 'shield_generator', name: 'Shield Generator',

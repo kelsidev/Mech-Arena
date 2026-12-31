@@ -23,6 +23,10 @@ export class Player {
     this.chainRadius = 0;
     this.explosiveDamage = 0;
     this.explosiveRadius = 0;
+    this.droneCount = 0;   // кол-во Repair Bot дронов (визуал)
+
+    // Анимация орбиты дронов.
+    this.droneAngle = 0;
 
     this.angle = 0;
     this.facing8 = 0;
@@ -53,6 +57,7 @@ export class Player {
     this.chainRadius     = stats.chainRadius     ?? 0;
     this.explosiveDamage = stats.explosiveDamage ?? 0;
     this.explosiveRadius = stats.explosiveRadius ?? 0;
+    this.droneCount      = stats.droneCount      ?? 0;
 
     // Прирост максимального HP сразу лечит на дельту (feel-good при подборе).
     if (this.maxHp > prevMaxHp) {
@@ -117,6 +122,10 @@ export class Player {
     }
 
     if (this.isDead) return;
+
+    // Вращение дронов вокруг игрока (визуал, не зависит от движения).
+    this.droneAngle += dt * CONFIG.repairDroneOrbitSpeed;
+    if (this.droneAngle > Math.PI * 2) this.droneAngle -= Math.PI * 2;
 
     const move = input.getMoveVector();
 
@@ -183,6 +192,49 @@ export class Player {
       ctx.strokeStyle = 'rgba(74, 157, 232, 0.8)';
       ctx.lineWidth = 1;
       ctx.strokeRect(x - half - 3 + 0.5, y - half - 3 + 0.5, this.size + 6 - 1, this.size + 6 - 1);
+    }
+
+    // Repair Bot дроны — визуальные спутники.
+    if (this.droneCount > 0) {
+      this._renderDrones(ctx);
+    }
+  }
+
+  /**
+   * Отрисовка дронов Repair Bot: орбита вокруг игрока.
+   * Пульсирующий зелёный ореол — визуальный признак активного лечения.
+   */
+  _renderDrones(ctx) {
+    const count = this.droneCount;
+    const orbitRadius = CONFIG.repairDroneOrbitRadius;
+    const healing = this.hp < this.maxHp && this.healPerSecond > 0;
+
+    for (let i = 0; i < count; i++) {
+      const a = this.droneAngle + (i * Math.PI * 2) / count;
+      const px = Math.round(this.x + Math.cos(a) * orbitRadius);
+      const py = Math.round(this.y + Math.sin(a) * orbitRadius);
+
+      // Пульсирующий ореол при активном лечении.
+      if (healing) {
+        const pulse = 0.5 + 0.5 * Math.sin(this.droneAngle * 4 + i * Math.PI);
+        const alpha = (0.15 + pulse * 0.2).toFixed(3);
+        ctx.fillStyle = `rgba(78, 195, 107, ${alpha})`;
+        ctx.fillRect(px - 3, py - 3, 7, 7);
+      }
+
+      // Тень.
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      ctx.fillRect(px - 1, py - 1, 5, 5);
+
+      // Корпус.
+      ctx.fillStyle = '#2d3540';
+      ctx.fillRect(px - 2, py - 2, 4, 4);
+      ctx.fillStyle = '#3d4653';
+      ctx.fillRect(px - 2, py - 2, 4, 1);
+
+      // Зелёный «глаз» — признак лечения.
+      ctx.fillStyle = '#4ec36b';
+      ctx.fillRect(px - 1, py - 1, 2, 2);
     }
   }
 }
