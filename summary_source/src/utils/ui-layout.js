@@ -117,3 +117,52 @@ export const MENU_LAYOUT = {
   controlsPanel:  { x: 76,  y: 16,  w: 328, h: 236 },
   backButton:     { x: 170, y: 204, w: 140, h: 32 },
 };
+
+// Экран гаража. Одна точка правды для рендера (GarageRenderer) и hit-теста (Game).
+export const GARAGE_LAYOUT = {
+  previewPanel: { x: 8,   y: 30,  w: 150, h: 120 },
+  statsPanel:   { x: 8,   y: 154, w: 150, h: 78 },
+  slotsPanel:   { x: 164, y: 30,  w: 308, h: 56 },
+  catalogPanel: { x: 164, y: 90,  w: 308, h: 102 },
+  detailsPanel: { x: 164, y: 196, w: 308, h: 36 },
+  startButton:  { x: 360, y: 236, w: 112, h: 26 },
+  backButton:   { x: 268, y: 236, w: 86,  h: 26 },
+  slots: {
+    startX: 172,
+    startY: 46,
+    slotW: 56,
+    slotH: 32,
+    gap: 3,
+  },
+  catalog: {
+    startX: 169,
+    startY: 104,
+    cols: 7,
+    cellW: 40,
+    cellH: 26,
+    gapX: 3,
+    gapY: 3,
+  },
+};
+
+export function getGarageSlotRect(index) {
+  const { startX, startY, slotW, slotH, gap } = GARAGE_LAYOUT.slots;
+  return {
+    x: startX + index * (slotW + gap),
+    y: startY,
+    w: slotW,
+    h: slotH,
+  };
+}
+
+export function getGarageCatalogRect(index) {
+  const { startX, startY, cols, cellW, cellH, gapX, gapY } = GARAGE_LAYOUT.catalog;
+  const col = index % cols;
+  const row = Math.floor(index / cols);
+  return {
+    x: startX + col * (cellW + gapX),
+    y: startY + row * (cellH + gapY),
+    w: cellW,
+    h: cellH,
+  };
+}

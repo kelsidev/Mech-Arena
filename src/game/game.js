@@ -7,8 +7,11 @@ import {
   getChoiceRect,
   getEquipSlotRect,
   getInventoryCellRect,
+  getGarageSlotRect,
+  getGarageCatalogRect,
   INVENTORY_GRID,
   MENU_LAYOUT,
+  GARAGE_LAYOUT,
 } from '../utils/ui-layout.js';
 import { Player } from '../entities/player.js';
 import { Weapon } from '../entities/weapon.js';
@@ -18,6 +21,7 @@ import { EffectsManager } from '../fx/effects-manager.js';
 import { renderArena } from '../render/arena-renderer.js';
 import { HudRenderer } from '../render/hud-renderer.js';
 import { MenuRenderer } from '../render/menu-renderer.js';
+import { GarageRenderer } from '../render/garage-renderer.js';
 import { SpawnManager } from './spawn-manager.js';
 import { WaveManager } from './wave-manager.js';
 import { ModifierSystem } from '../systems/modifier-system.js';
@@ -63,6 +67,10 @@ export class Game {
     this.itemSystem = new ItemSystem();
     this.partsPool = new PartsPool(this.itemSystem);
     this.equipmentSystem = new EquipmentSystem();
+    // Сборка из гаража: хранится между забегами и применяется в начале каждого.
+    this.garageEquipment = new EquipmentSystem();
+    this.garageSelectedItem = null;
+    this.garagePreview = null;
     this.modifierSystem = new ModifierSystem();
     this.itemPickups = [];
     this.pendingChoice = null;
@@ -84,8 +92,9 @@ export class Game {
     this.minesLeft = CONFIG.mineCount;
     this.mineRechargeTimer = 0;
 
-    // Награда за забег (металлолом).
+    // Награда за забег (металлолом) и постоянный накопленный металлолом.
     this.scrap = 0;
+    this.totalScrap = 0;
 
     // Низкоуровневый спавнер и высокоуровневый менеджер волн.
     this.spawnManager = new SpawnManager();
@@ -101,6 +110,7 @@ export class Game {
     this.effects = new EffectsManager();
     this.hud = new HudRenderer(this);
     this.menu = new MenuRenderer(this);
+    this.garage = new GarageRenderer(this);
 
     this.deathTimer = 0;
 
@@ -117,6 +127,7 @@ export class Game {
     this.menuTime = 0;
     this._menuFocusBeforeControls = 0;
     this._registerMenuButtons();
+    this._registerGarageButtons();
     this.input.setActiveUIGroup('menu');
 
     this.lastTime = performance.now();
@@ -134,7 +145,7 @@ export class Game {
     const play = MENU_LAYOUT.playButton;
     this.input.addUIButton(play.x, play.y, play.w, play.h, () => {
       if (this.state !== 'menu' || this.menuPanel !== 'main') return;
-      this.startRun();
+      this._openGarage();
     }, 'menu');
 
     const controls = MENU_LAYOUT.controlsButton;
@@ -171,13 +182,138 @@ export class Game {
 
   _activateMenuFocus() {
     if (this.menuFocus === 0) {
-      this.startRun();
+      this._openGarage();
       return;
     }
     this._openMenuControls();
   }
 
-  /** Начать забег из главного меню. */
+  // === Гараж ===
+
+  _openGarage() {
+    if (this.state !== 'menu') return;
+    this.state = 'garage';
+    this.menuPanel = 'main';
+    this.garageSelectedItem = null;
+    this.input.setActiveUIGroup('garage');
+    this._refreshGaragePreview();
+    this.sound.playUIClick();
+  }
+
+  _closeGarage() {
+    if (this.state !== 'garage') return;
+    this.state = 'menu';
+    this.menuPanel = 'main';
+    this.menuFocus = 0;
+    this.input.setActiveUIGroup('menu');
+    this.sound.playUIClick();
+  }
+
+  _registerGarageButtons() {
+    const start = GARAGE_LAYOUT.startButton;
+    this.input.addUIButton(start.x, start.y, start.w, start.h, () => {
+      if (this.state !== 'garage') return;
+      this.startRun();
+    }, 'garage');
+
+    const back = GARAGE_LAYOUT.backButton;
+    this.input.addUIButton(back.x, back.y, back.w, back.h, () => {
+      if (this.state !== 'garage') return;
+      this._closeGarage();
+    }, 'garage');
+
+    const slotDefs = this.garageEquipment.getSlotDefinitions();
+    for (let i = 0; i < slotDefs.length; i++) {
+      const slotDef = slotDefs[i];
+      const r = getGarageSlotRect(i);
+      this.input.addUIButton(r.x, r.y, r.w, r.h, () => {
+        if (this.state !== 'garage') return;
+        this._onGarageSlotClick(slotDef.key);
+      }, 'garage');
+    }
+
+    const itemIds = Object.keys(ITEMS);
+    for (let i = 0; i < itemIds.length; i++) {
+      const itemId = itemIds[i];
+      const r = getGarageCatalogRect(i);
+      this.input.addUIButton(r.x, r.y, r.w, r.h, () => {
+        if (this.state !== 'garage') return;
+        this._onGarageCatalogClick(itemId);
+      }, 'garage');
+    }
+  }
+
+  _onGarageSlotClick(slotKey) {
+    const res = this.garageEquipment.unequip(slotKey);
+    if (!res.ok) return;
+    this.garageSelectedItem = res.previousItem ?? null;
+    this._refreshGaragePreview();
+    this.sound.playUIClick();
+  }
+
+  _onGarageCatalogClick(itemId) {
+    const def = ITEMS[itemId];
+    if (!def) return;
+
+    const equippedSlot = this.garageEquipment.findSlotWithItem(itemId);
+    if (equippedSlot) {
+      this.garageEquipment.unequip(equippedSlot);
+      this.garageSelectedItem = itemId;
+      this._refreshGaragePreview();
+      this.sound.playUIClick();
+      return;
+    }
+
+    const slotsOfType = SLOT_DEFINITIONS.filter(s => s.type === def.type);
+    if (slotsOfType.length === 0) return;
+
+    // Приоритет — свободный слот типа; иначе замена в первом слоте типа.
+    let targetKey = null;
+    for (const s of slotsOfType) {
+      if (this.garageEquipment.getSlotItem(s.key) === null) {
+        targetKey = s.key;
+        break;
+      }
+    }
+    if (!targetKey) targetKey = slotsOfType[0].key;
+
+    const res = this.garageEquipment.equip(itemId, targetKey);
+    if (!res.ok) return;
+    this.garageSelectedItem = itemId;
+    this._refreshGaragePreview();
+    this.sound.playUIClick();
+  }
+
+  /** Пересчитать превью гаража и применить его к player для отрисовки. */
+  _refreshGaragePreview() {
+    const preview = this._getGaragePreviewStats();
+    this.garagePreview = preview;
+    this.player.applyStats(preview.player);
+    this.player.hitFlash = 0;
+    this.player.hp = this.player.maxHp;
+    this.player.shield = this.player.shieldMax;
+    this.player.angle = 0;
+    this.player.facing8 = 0;
+  }
+
+  _updateGarage(dt) {
+    this.menuTime += dt;
+    this.player.droneAngle += dt * CONFIG.repairDroneOrbitSpeed;
+    if (this.player.droneAngle > Math.PI * 2) {
+      this.player.droneAngle -= Math.PI * 2;
+    }
+
+    if (this.input.wasPressed('Escape') || this.input.wasPressed('Backspace')) {
+      this._closeGarage();
+      return;
+    }
+
+    if (this.input.wasPressed('Enter') || this.input.wasPressed('Space')) {
+      this.startRun();
+    }
+  }
+
+  /** Начать забег из гаража. */
   startRun() {
     if (this.state === 'playing') return;
 
@@ -220,16 +356,9 @@ export class Game {
 
   // === Статы и предметы ===
 
-  /**
-   * Пересчитать итоговые статы из базы + модификаторов ЭКИПИРОВАННЫХ предметов.
-   * Модификаторы с weaponKey фильтруются: применяются только к своему стволу.
-   * Синергии оборудования добавляются в playerMods и масштабируются стаками.
-   */
-  _recomputeStats() {
-    const equippedIds = this.equipmentSystem.getEquippedItemIds();
-
-    // --- Игрок ---
-    const playerBase = {
+  /** Базовые характеристики игрока до модификаторов. */
+  _getPlayerBaseStats() {
+    return {
       speed: CONFIG.playerSpeed,
       maxHp: CONFIG.playerMaxHp,
       healPerSecond: 0,
@@ -243,44 +372,111 @@ export class Game {
       explosiveRadius: 0,
       droneCount: 0,
     };
+  }
+
+  /** Базовые характеристики ствола до модификаторов. */
+  _getWeaponBaseStats(key) {
+    const def = WEAPONS[key];
+    return {
+      name:            def.name,
+      fireRate:        def.fireRate,
+      damage:          def.damage,
+      bulletSpeed:     def.bulletSpeed,
+      spread:          def.spread ?? 0,
+      pellets:         def.pellets ?? 1,
+      bulletLife:      def.bulletLife ?? 1.0,
+      bulletSize:      def.bulletSize ?? 3,
+      color:           def.color ?? '#ffdd55',
+      muzzleOffset:    def.muzzleOffset ?? CONFIG.weaponMuzzleOffset,
+      magazineSize:    def.magazineSize ?? 30,
+      reloadTime:      def.reloadTime ?? 1.5,
+      pierce:          !!def.pierce,
+      pierceCount:     def.pierceCount ?? 0,
+      explosive:       !!def.explosive,
+      explosionRadius: def.explosionRadius ?? 0,
+      explosionDamage: def.explosionDamage ?? 0,
+      chainChance:     def.chainChance ?? 0,
+      chainDamage:     def.chainDamage ?? 0,
+      chainRadius:     def.chainRadius ?? 0,
+      chainJumps:      def.chainJumps ?? 0,
+    };
+  }
+
+  /**
+   * Пересчитать итоговые статы из базы + модификаторов ЭКИПИРОВАННЫХ предметов.
+   * Модификаторы с weaponKey фильтруются: применяются только к своему стволу.
+   * Синергии оборудования добавляются в playerMods и масштабируются стаками.
+   */
+  _recomputeStats() {
+    const equippedIds = this.equipmentSystem.getEquippedItemIds();
+
+    // --- Игрок ---
     const playerMods = [
       ...this.itemSystem.getModifiers(null, equippedIds),
       ...this._getSynergyModifiers(equippedIds),
     ];
-    this.playerStats = this.modifierSystem.resolve({ player: playerBase }, playerMods).player;
+    this.playerStats = this.modifierSystem.resolve(
+      { player: this._getPlayerBaseStats() }, playerMods
+    ).player;
     this.player.applyStats(this.playerStats);
 
     // --- Оружие (общие моды + моды для конкретного ствола) ---
     this.weaponStats = {};
     for (const key of this.weaponOrder) {
-      const def = WEAPONS[key];
-      const base = {
-        name:            def.name,
-        fireRate:        def.fireRate,
-        damage:          def.damage,
-        bulletSpeed:     def.bulletSpeed,
-        spread:          def.spread ?? 0,
-        pellets:         def.pellets ?? 1,
-        bulletLife:      def.bulletLife ?? 1.0,
-        bulletSize:      def.bulletSize ?? 3,
-        color:           def.color ?? '#ffdd55',
-        muzzleOffset:    def.muzzleOffset ?? CONFIG.weaponMuzzleOffset,
-        magazineSize:    def.magazineSize ?? 30,
-        reloadTime:      def.reloadTime ?? 1.5,
-        pierce:          !!def.pierce,
-        pierceCount:     def.pierceCount ?? 0,
-        explosive:       !!def.explosive,
-        explosionRadius: def.explosionRadius ?? 0,
-        explosionDamage: def.explosionDamage ?? 0,
-        chainChance:     def.chainChance ?? 0,
-        chainDamage:     def.chainDamage ?? 0,
-        chainRadius:     def.chainRadius ?? 0,
-        chainJumps:      def.chainJumps ?? 0,
-      };
       const mods = this.itemSystem.getModifiers(key, equippedIds);
-      const resolved = this.modifierSystem.resolve({ weapon: base }, mods).weapon;
+      const resolved = this.modifierSystem.resolve(
+        { weapon: this._getWeaponBaseStats(key) }, mods
+      ).weapon;
       this.weaponStats[key] = resolved;
       this.weapons[key].applyStats(resolved);
+    }
+  }
+
+  /** Модификаторы предметов сборки гаража (по 1 стаку на предмет). */
+  _getGarageModifiers(weaponKey, equippedIds) {
+    const mods = [];
+    for (const id of equippedIds) {
+      const def = ITEMS[id];
+      if (!def?.modifiers) continue;
+      for (const m of def.modifiers) {
+        if (m.weaponKey && m.weaponKey !== weaponKey) continue;
+        mods.push({ ...m });
+      }
+    }
+    return mods;
+  }
+
+  /** Предпросмотр статов для сборки гаража (без изменения забега). */
+  _getGaragePreviewStats() {
+    const equippedIds = this.garageEquipment.getEquippedItemIds();
+    const oneStack = () => 1;
+
+    const playerMods = [
+      ...this._getGarageModifiers(null, equippedIds),
+      ...this._getSynergyModifiers(equippedIds, oneStack),
+    ];
+    const player = this.modifierSystem.resolve(
+      { player: this._getPlayerBaseStats() }, playerMods
+    ).player;
+
+    const weaponStats = {};
+    for (const key of this.weaponOrder) {
+      weaponStats[key] = this.modifierSystem.resolve(
+        { weapon: this._getWeaponBaseStats(key) },
+        this._getGarageModifiers(key, equippedIds)
+      ).weapon;
+    }
+
+    return { player, weaponStats };
+  }
+
+  /** Перенести сборку гаража в текущий забег (стартовое снаряжение). */
+  _applyGarageLoadoutToRun() {
+    for (const slotDef of SLOT_DEFINITIONS) {
+      const itemId = this.garageEquipment.getSlotItem(slotDef.key);
+      if (!itemId || !ITEMS[itemId]) continue;
+      this.itemSystem.addItem(itemId);
+      this.equipmentSystem.equip(itemId, slotDef.key);
     }
   }
 
@@ -288,8 +484,11 @@ export class Game {
    * Собрать модификаторы активных синергий.
    * Синергия активна, только если все requires-предметы экипированы
    * и имеют достаточное количество стаков.
+   * @param {string[]} equippedIds
+   * @param {(itemId:string)=>number} [getStacks] — источник стаков
+   *   (по умолчанию — ItemSystem текущего забега).
    */
-  _getSynergyModifiers(equippedIds) {
+  _getSynergyModifiers(equippedIds, getStacks = (id) => this.itemSystem.getStacks(id)) {
     const equipped = new Set(equippedIds);
     const mods = [];
 
@@ -301,7 +500,7 @@ export class Game {
           active = false;
           break;
         }
-        if (this.itemSystem.getStacks(itemId) < minStacks) {
+        if (getStacks(itemId) < minStacks) {
           active = false;
           break;
         }
@@ -310,7 +509,7 @@ export class Game {
       if (!active) continue;
 
       const stacks = syn.scalingItem
-        ? this.itemSystem.getStacks(syn.scalingItem)
+        ? getStacks(syn.scalingItem)
         : 1;
       if (stacks <= 0) continue;
 
@@ -721,6 +920,12 @@ export class Game {
       return;
     }
 
+    if (this.state === 'garage') {
+      this._updateGarage(dt);
+      this.input.endFrame();
+      return;
+    }
+
     if (this.waveManager.isComplete) {
       this._updateVictory(dt);
       this.effects.update(dt);
@@ -1005,7 +1210,10 @@ export class Game {
     this.kills += 1;
 
     const amount = Math.max(0, enemy.reward ?? CONFIG.enemyReward);
-    if (amount > 0) this.scrap += amount;
+    if (amount > 0) {
+      this.scrap += amount;
+      this.totalScrap += amount;
+    }
 
     this._rollItemDrop(enemy);
 
@@ -1147,9 +1355,13 @@ export class Game {
     this.pendingChoice = null;
     this._pendingExplosions = [];
     this._shieldRegenTimer = 0;
+    this._applyGarageLoadoutToRun();
     this._recomputeStats();
 
     this.player.revive();
+    if (this.player.shieldMax > 0) {
+      this.player.shield = this.player.shieldMax;
+    }
     this.player.x = this.world.width / 2;
     this.player.y = this.world.height / 2;
     this.player.angle = 0;
@@ -1181,6 +1393,11 @@ export class Game {
 
     if (this.state === 'menu') {
       this.menu.render(ctx);
+      return;
+    }
+
+    if (this.state === 'garage') {
+      this.garage.render(ctx);
       return;
     }
 
