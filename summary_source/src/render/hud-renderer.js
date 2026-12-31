@@ -1,5 +1,6 @@
 import { CONFIG } from '../config/config.js';
 import { getWeaponSlotRect } from '../utils/ui-layout.js';
+import { WAVE_STATE } from '../game/wave-manager.js';
 
 export class HudRenderer {
   constructor(game) {
@@ -8,10 +9,12 @@ export class HudRenderer {
 
   render(ctx) {
     this._renderHUD(ctx);
+    this._renderWaveInfo(ctx);
     this._renderHealthBar(ctx);
     this._renderWeaponBar(ctx);
     this._renderWeaponStats(ctx);
     this._renderJoystick(ctx);
+    this._renderWaveBanner(ctx);
     if (this.game.player.isDead) this._renderDeathOverlay(ctx);
   }
 
@@ -27,6 +30,130 @@ export class HudRenderer {
     ctx.fillText(`POS ${Math.round(g.player.x)},${Math.round(g.player.y)}`, 6, 6);
     ctx.fillText(`CAM ${Math.round(g.camera.x)},${Math.round(g.camera.y)}`, 6, 16);
     ctx.fillText(`1/2/3/4/Q — оружие  R — перезарядка`, 6, 26);
+  }
+
+  /**
+   * Постоянный счётчик волны сверху по центру.
+   * Для боссовой волны — красный цвет и пометка «БОСС».
+   */
+  _renderWaveInfo(ctx) {
+    const wm = this.game.waveManager;
+    if (!wm || wm.currentWave < 1) return;
+
+    const def = wm.currentDefinition;
+    const isBoss = !!def?.isBoss;
+    const text = isBoss
+      ? `ВОЛНА ${wm.currentWave}/${wm.totalWaves} — БОСС`
+      : `ВОЛНА ${wm.currentWave}/${wm.totalWaves}`;
+    const color = isBoss ? '#d24a4a' : '#e8b44a';
+
+    ctx.font = 'bold 8px monospace';
+    ctx.textBaseline = 'top';
+    ctx.textAlign = 'center';
+
+    const tw = ctx.measureText(text).width;
+    const w = Math.max(tw + 16, 72);
+    const h = 14;
+    const x = CONFIG.baseWidth / 2 - w / 2;
+    const y = 6;
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+
+    ctx.fillStyle = color;
+    ctx.fillText(text, CONFIG.baseWidth / 2, y + 3);
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+  }
+
+  /**
+   * Центральный баннер для состояний INITIAL_DELAY / INTERMISSION / VICTORY.
+   * В SPAWNING / ACTIVE баннер не рисуется.
+   */
+  _renderWaveBanner(ctx) {
+    const wm = this.game.waveManager;
+    if (!wm) return;
+
+    const state = wm.state;
+    let title = '';
+    let sub = '';
+    let color = '#e8b44a';
+    let showProgress = false;
+    let progress = 0;
+
+    if (state === WAVE_STATE.INITIAL_DELAY) {
+      const t = Math.max(0, wm.stateTimer);
+      title = 'ПОДГОТОВКА';
+      sub = `Первая волна через ${t.toFixed(1)}с`;
+      color = '#4a9de8';
+      showProgress = true;
+      progress = CONFIG.waveInitialDelay > 0
+        ? 1 - t / CONFIG.waveInitialDelay
+        : 1;
+    } else if (state === WAVE_STATE.INTERMISSION) {
+      const t = Math.max(0, wm.stateTimer);
+      const next = wm.currentWave + 1;
+      const nextDef = wm.definitions[next - 1];
+      const label = nextDef?.label ? ` — ${nextDef.label}` : '';
+      title = 'ВОЛНА ЗАЧИЩЕНА';
+      sub = `Волна ${next}/${wm.totalWaves}${label} через ${t.toFixed(1)}с`;
+      color = nextDef?.isBoss ? '#d24a4a' : '#e8b44a';
+
+      // Если у текущей волны задан свой pauseAfter — берём его,
+      // иначе глобальный CONFIG.waveIntermission.
+      const currentDef = wm.definitions[wm.currentWave - 1];
+      const pauseTotal = currentDef?.pauseAfter ?? CONFIG.waveIntermission;
+      showProgress = true;
+      progress = pauseTotal > 0 ? 1 - t / pauseTotal : 1;
+    } else if (state === WAVE_STATE.VICTORY) {
+      title = 'ПОБЕДА';
+      sub = 'Все волны пройдены!';
+      color = '#4ec36b';
+    } else {
+      return;
+    }
+
+    const cx = CONFIG.baseWidth / 2;
+    const cy = CONFIG.baseHeight / 2 - 40;
+    const w = 260;
+    const h = 56;
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+    ctx.fillRect(cx - w / 2, cy - h / 2, w, h);
+
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(cx - w / 2 + 0.5, cy - h / 2 + 0.5, w - 1, h - 1);
+
+    ctx.font = 'bold 16px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = color;
+    ctx.fillText(title, cx, cy - 10);
+
+    ctx.font = '9px monospace';
+    ctx.fillStyle = '#cfd3dc';
+    ctx.fillText(sub, cx, cy + 10);
+
+    if (showProgress) {
+      const barW = w - 24;
+      const barH = 3;
+      const barX = cx - barW / 2;
+      const barY = cy + h / 2 - 8;
+      const r = Math.max(0, Math.min(1, progress));
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
+      ctx.fillRect(barX, barY, barW, barH);
+      ctx.fillStyle = color;
+      ctx.fillRect(barX, barY, Math.round(barW * r), barH);
+    }
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
   }
 
   _renderHealthBar(ctx) {

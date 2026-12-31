@@ -1,6 +1,6 @@
 # Контекст проекта `Mech Arena`
 
-_Сгенерировано: 2026-12-30 20:05:29_
+_Сгенерировано: 2026-12-31 10:30:26_
 _Корневая папка: `D:\Новая папка\gamedev\Mech Arena`_
 
 > Описания файлов приблизительные и предназначены для предварительного выбора модулей. Это не замена чтению исходного кода.
@@ -26,7 +26,7 @@ Mech Arena/
 │   ├── config/
 │   │   ├── config.js (1.9 KB)
 │   │   ├── spawn-points.js (1015.0 B)
-│   │   ├── waves.js (2.0 KB)
+│   │   ├── waves.js (2.2 KB)
 │   │   └── weapons.js (1.6 KB)
 │   ├── entities/
 │   │   ├── bullet.js (1.7 KB)
@@ -40,12 +40,12 @@ Mech Arena/
 │   ├── game/
 │   │   ├── game.js (14.5 KB)
 │   │   ├── spawn-manager.js (7.0 KB)
-│   │   └── wave-manager.js (8.6 KB)
+│   │   └── wave-manager.js (8.8 KB)
 │   ├── input/
 │   │   └── input-manager.js (5.3 KB)
 │   ├── render/
 │   │   ├── arena-renderer.js (1.3 KB)
-│   │   ├── hud-renderer.js (7.2 KB)
+│   │   ├── hud-renderer.js (11.3 KB)
 │   │   └── screen-manager.js (1.6 KB)
 │   ├── utils/
 │   │   ├── math.js (272.0 B)
@@ -65,7 +65,7 @@ Mech Arena/
 │   │   ├── config/
 │   │   │   ├── config.js (1.9 KB)
 │   │   │   ├── spawn-points.js (1015.0 B)
-│   │   │   ├── waves.js (2.0 KB)
+│   │   │   ├── waves.js (2.2 KB)
 │   │   │   └── weapons.js (1.6 KB)
 │   │   ├── entities/
 │   │   │   ├── bullet.js (1.7 KB)
@@ -79,12 +79,12 @@ Mech Arena/
 │   │   ├── game/
 │   │   │   ├── game.js (14.5 KB)
 │   │   │   ├── spawn-manager.js (7.0 KB)
-│   │   │   └── wave-manager.js (8.6 KB)
+│   │   │   └── wave-manager.js (8.8 KB)
 │   │   ├── input/
 │   │   │   └── input-manager.js (5.3 KB)
 │   │   ├── render/
 │   │   │   ├── arena-renderer.js (1.3 KB)
-│   │   │   ├── hud-renderer.js (7.2 KB)
+│   │   │   ├── hud-renderer.js (11.3 KB)
 │   │   │   └── screen-manager.js (1.6 KB)
 │   │   ├── utils/
 │   │   │   ├── math.js (272.0 B)
@@ -159,7 +159,7 @@ Mech Arena/
 ### `src/config/waves.js`
 - **Назначение:** Определения волн для Mech Arena. Каждая волна — объект с параметрами спавна. Порядок = порядок волн в забеге. Длина массива = число волн за забег (используется WaveManager как totalWaves). Поля: enemies   — количество врагов в волне (обязательно) hpMult    — множитель HP врага (от CONFIG.enemyMaxHp) speedMult — множитель скорости врага (от CONFIG.enemySpeed) isBoss    — флаг боссовой волны (метада
 - **Основание:** комментарий в начале файла
-- **Размер:** 2.0 KB; строк: 29
+- **Размер:** 2.2 KB; строк: 31
 - **Обнаруженные функции/классы:** `WAVE_DEFINITIONS`
 
 ### `src/config/weapons.js`
@@ -233,7 +233,7 @@ Mech Arena/
 ### `src/game/wave-manager.js`
 - **Назначение:** Игровая логика или управление игровым процессом.
 - **Основание:** эвристика по имени и расположению
-- **Размер:** 8.6 KB; строк: 214
+- **Размер:** 8.8 KB; строк: 218
 - **Обнаруженные функции/классы:** `WaveManager`, `WAVE_STATE`
 - **Локальные зависимости:** `src/config/config.js`, `src/config/waves.js`
 
@@ -261,9 +261,9 @@ Mech Arena/
 ### `src/render/hud-renderer.js`
 - **Назначение:** Отрисовка сцены или графических объектов.
 - **Основание:** эвристика по имени и расположению
-- **Размер:** 7.2 KB; строк: 222
+- **Размер:** 11.3 KB; строк: 349
 - **Обнаруженные функции/классы:** `HudRenderer`
-- **Локальные зависимости:** `src/config/config.js`, `src/utils/ui-layout.js`
+- **Локальные зависимости:** `src/config/config.js`, `src/utils/ui-layout.js`, `src/game/wave-manager.js`
 
 ### `src/render/screen-manager.js`
 - **Назначение:** Отрисовка сцены или графических объектов.
@@ -304,7 +304,7 @@ Mech Arena/
 | `src/audio/sound-manager.js` | 4.4 KB | 150 | `6227a9e1c405` |
 | `src/config/config.js` | 1.9 KB | 57 | `350d5f2d0879` |
 | `src/config/spawn-points.js` | 1015.0 B | 21 | `2c25da8f3b29` |
-| `src/config/waves.js` | 2.0 KB | 29 | `431bec180279` |
+| `src/config/waves.js` | 2.2 KB | 31 | `fcb5bc921939` |
 | `src/config/weapons.js` | 1.6 KB | 65 | `c0d64982f5a0` |
 | `src/entities/bullet.js` | 1.7 KB | 66 | `9ec55d78828a` |
 | `src/entities/enemy.js` | 4.4 KB | 163 | `cf0f0373ef8d` |
@@ -315,11 +315,11 @@ Mech Arena/
 | `src/fx/shockwave.js` | 727.0 B | 28 | `67ee7e7e1a65` |
 | `src/game/game.js` | 14.5 KB | 482 | `7572225f7424` |
 | `src/game/spawn-manager.js` | 7.0 KB | 196 | `c13287c98f7a` |
-| `src/game/wave-manager.js` | 8.6 KB | 214 | `d61297110b06` |
+| `src/game/wave-manager.js` | 8.8 KB | 218 | `e66e8718179d` |
 | `src/input/input-manager.js` | 5.3 KB | 192 | `151e7c16b6a3` |
 | `src/main.js` | 1.5 KB | 44 | `71851feb9aaf` |
 | `src/render/arena-renderer.js` | 1.3 KB | 41 | `9d5f60b23dea` |
-| `src/render/hud-renderer.js` | 7.2 KB | 222 | `8c7c76043a98` |
+| `src/render/hud-renderer.js` | 11.3 KB | 349 | `e631b9c7010e` |
 | `src/render/screen-manager.js` | 1.6 KB | 49 | `899ee0ef6b27` |
 | `src/utils/math.js` | 272.0 B | 8 | `2b10d2cb189d` |
 | `src/utils/ui-layout.js` | 513.0 B | 20 | `460a3fc74dff` |
@@ -329,7 +329,7 @@ Mech Arena/
 
 - Папка со снимком: `D:\Новая папка\gamedev\Mech Arena\summary_source`
 - Успешно скопировано файлов: **29 из 29**
-- Общий размер снимка: **111.0 KB**
+- Общий размер снимка: **115.6 KB**
 - Исходники копируются без программного обрезания.
 
 ## 6. Инструкция для AI-ассистента

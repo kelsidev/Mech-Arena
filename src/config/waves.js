@@ -9,6 +9,8 @@
 //   speedMult — множитель скорости врага (от CONFIG.enemySpeed)
 //   isBoss    — флаг боссовой волны (метаданные для HUD/звука/победы)
 //   label     — короткая метка для HUD/логов
+//   pauseAfter — (опционально) пауза после этой волны, сек.
+//                Если не задано — используется CONFIG.waveIntermission.
 //
 // Заметка: поведение босса (спец. Enemy, фазы и т.п.) пока не реализовано —
 // isBoss прокидывается в колбэк onWaveStart(waveNum, def), чтобы UI/звук
@@ -25,5 +27,5 @@ export const WAVE_DEFINITIONS = [
   { enemies: 9,  hpMult: 2.50, speedMult: 1.30, label: 'Прорыв'   },
   { enemies: 10, hpMult: 2.75, speedMult: 1.35, label: 'Лавина'   },
   { enemies: 11, hpMult: 3.00, speedMult: 1.40, label: 'Стена'    },
-  { enemies: 12, hpMult: 3.50, speedMult: 1.50, label: 'БОСС', isBoss: true },
+  { enemies: 12, hpMult: 3.50, speedMult: 1.50, label: 'БОСС', isBoss: true, pauseAfter: 4.0 },
 ];

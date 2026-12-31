@@ -32,7 +32,7 @@ export const WAVE_STATE = {
 export class WaveManager {
   /**
    * @param {{
-   *   definitions?: Array<{enemies:number, hpMult?:number, speedMult?:number, isBoss?:boolean, label?:string}>,
+   *   definitions?: Array<{enemies:number, hpMult?:number, speedMult?:number, isBoss?:boolean, label?:string, pauseAfter?:number}>,
    *   spawnManager?: SpawnManager,
    *   onWaveStart?: (n:number, def:object)=>void,
    *   onWaveComplete?: (n:number)=>void,
@@ -140,7 +140,6 @@ export class WaveManager {
     }
 
     // 3. ACTIVE: все враги выданы — проверяем зачистку ДО возможного спавна.
-    //    (Спавн в этом состоянии невозможен, но порядок важен для чистоты.)
     if (this.state === WAVE_STATE.ACTIVE) {
       if (this._countAlive(enemies) === 0) {
         this._finishWave();
@@ -195,7 +194,12 @@ export class WaveManager {
       if (this.onAllWavesComplete) this.onAllWavesComplete();
     } else {
       this.state = WAVE_STATE.INTERMISSION;
-      this.stateTimer = CONFIG.waveIntermission;
+
+      // Длительность паузы: приоритет — поле pauseAfter у текущей волны,
+      // иначе глобальный CONFIG.waveIntermission.
+      const currentDef = this.definitions[this.waveNumber - 1];
+      this.stateTimer = currentDef?.pauseAfter ?? CONFIG.waveIntermission;
+
       const nextWave = this.waveNumber + 1;
       if (this.onIntermissionStart) this.onIntermissionStart(nextWave);
     }
