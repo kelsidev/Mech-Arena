@@ -841,9 +841,10 @@ export class Game {
   _updateEnemies(dt) {
     for (const e of this.enemies) {
       // bullets передаётся для ranged-стрельбы (Enemy.update принимает
-      // его как опциональный 5-й аргумент). Если Enemy не ranged —
-      // аргумент игнорируется.
-      e.update(dt, this.world, this.player, this.effects, this.bullets);
+      // его как опциональный 5-й аргумент). sound передаётся для слэма
+      // heavy (опциональный 6-й аргумент). Если тип врага не использует
+      // эти аргументы — они игнорируются.
+      e.update(dt, this.world, this.player, this.effects, this.bullets, this.sound);
     }
 
     for (let i = 0; i < this.enemies.length; i++) {

@@ -8,6 +8,7 @@
 //   enemies               — общее количество врагов в волне
 //   scoutCount            — сколько из них — разведчики (scout)
 //   rangedCount           — сколько из них — дальнобойные (ranged)
+//   heavyCount            — сколько из них — тяжёлые (heavy)
 //   (остальные — chaser)
 //   hpMult                — множитель HP (от CONFIG.enemyMaxHp)
 //   speedMult             — множитель скорости (от CONFIG.enemySpeed)
@@ -39,6 +40,12 @@ export const WAVE_SCALING = {
   // Доля дальнобойных (ranged). Появляются позже scout (base=0, growth=0.04):
   // примерно с 4-й волны при enemies=6. Cap=0.35 — не более трети состава.
   ranged: { base: 0, growth: 0.04, cap: 0.35 },
+
+  // Доля тяжёлых (heavy). Появляются позже ranged (base=0, growth=0.03):
+  // примерно с 4-й волны (при enemies=6: round(6*0.09)=1). Cap=0.2 —
+  // не более пятой части состава. Heavy — «давление на пространство»,
+  // поэтому их мало, но они заметны.
+  heavy: { base: 0, growth: 0.03, cap: 0.2 },
 
   boss: {
     every: 5,          // каждая N-я волна — босс (0 = отключить)
@@ -77,12 +84,18 @@ export function getWaveDefinition(waveNum) {
   const rangedRatio = Math.min(s.ranged.cap, +(s.ranged.base + s.ranged.growth * t).toFixed(3));
   const rangedCount = Math.min(enemies - scoutCount, Math.round(enemies * rangedRatio));
 
+  // Доля heavy → абсолютное количество, но не больше оставшихся слотов
+  // после scout и ranged (scoutCount + rangedCount + heavyCount <= enemies).
+  const heavyRatio = Math.min(s.heavy.cap, +(s.heavy.base + s.heavy.growth * t).toFixed(3));
+  const heavyCount = Math.min(enemies - scoutCount - rangedCount, Math.round(enemies * heavyRatio));
+
   const isBoss = s.boss.every > 0 && n % s.boss.every === 0;
 
   const def = {
     enemies,
     scoutCount,
     rangedCount,
+    heavyCount,
     hpMult: isBoss ? +(hpMult * s.boss.hpMult).toFixed(3) : hpMult,
     speedMult: isBoss ? +(speedMult * s.boss.speedMult).toFixed(3) : speedMult,
     spawnIntervalMult,

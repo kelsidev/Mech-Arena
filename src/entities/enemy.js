@@ -8,7 +8,7 @@ export class Enemy {
    * @param {number} y
    * @param {{maxHp?: number, speed?: number, contactDamage?: number,
    *          attackCooldownDuration?: number, reward?: number,
-   *          type?: 'chaser' | 'scout' | 'ranged'}} [opts]
+   *          type?: 'chaser' | 'scout' | 'ranged' | 'heavy'}} [opts]
    */
   constructor(x, y, opts = {}) {
     this.type = opts.type ?? 'chaser';
@@ -16,7 +16,10 @@ export class Enemy {
 
     this.x = x;
     this.y = y;
-    this.size = CONFIG.enemySize;
+    // Размер тела: round(enemySize * sizeMult). Для heavy — 24px (2× chaser).
+    // Округление до целого сохраняет пиксельную чётность (half = size/2 —
+    // целое при чётном size), чтобы fillRect не давал полупиксельных краёв.
+    this.size = Math.round(CONFIG.enemySize * (typeDef.sizeMult ?? 1));
     this.speed = (opts.speed ?? CONFIG.enemySpeed) * typeDef.speedMult;
 
     this.maxHp = Math.round((opts.maxHp ?? CONFIG.enemyMaxHp) * typeDef.hpMult);
@@ -24,8 +27,8 @@ export class Enemy {
     this.hitFlash = 0;
 
     // Базовый (волновой) контактный урон до тип-множителя.
-    // Нужен ranged-врагу: урон снаряда считается от базы, а не от
-    // уже ослабленного контактного (contactDamageMult = 0.7).
+    // Нужен ranged-врагу (урон снаряда) и heavy (урон слэма) — оба считают
+    // от базы, а не от уже ослабленного контактного.
     this.baseContactDamage = opts.contactDamage ?? 10;
     this.contactDamage = Math.round(this.baseContactDamage * typeDef.contactDamageMult);
     this.attackCooldown = 0;
@@ -45,6 +48,9 @@ export class Enemy {
 
     this.angle = Math.PI;
     this.facing8 = 4;
+
+    // Heavy: таймер телеграфа слэма. > 0 — идёт замах (heavy стоит).
+    this._slamWindup = 0;
   }
 
   get isDead() {
@@ -55,7 +61,13 @@ export class Enemy {
     if (this.isDead) return false;
     if (amount <= 0) return false;
 
-    this.hp = clamp(this.hp - amount, 0, this.maxHp);
+    // Броня: тип-множитель входящего урона. Минимум 1 ед. за попадание —
+    // броня не должна делать врага неуязвимым (иначе игрок «застревает»).
+    const typeDef = ENEMY_TYPES[this.type] ?? ENEMY_TYPES.chaser;
+    const damageTakenMult = typeDef.damageTakenMult ?? 1.0;
+    const actual = Math.max(1, Math.round(amount * damageTakenMult));
+
+    this.hp = clamp(this.hp - actual, 0, this.maxHp);
     this.hitFlash = 0.15;
     return true;
   }
@@ -79,8 +91,10 @@ export class Enemy {
    * @param {Bullet[]} [bullets] — массив снарядов игры (для ranged-стрельбы).
    *        Передаётся из Game._updateEnemies. Если не передан — ranged
    *        двигается/стрейфит, но не стреляет (безопасная деградация).
+   * @param {SoundManager} [sound] — звук (для слэма heavy). Опционален:
+   *        если не передан — слэм работает без звука.
    */
-  update(dt, world, player, effects, bullets) {
+  update(dt, world, player, effects, bullets, sound) {
     if (this.hitFlash > 0) {
       this.hitFlash = Math.max(0, this.hitFlash - dt);
     }
@@ -112,6 +126,8 @@ export class Enemy {
 
         if (this.type === 'ranged') {
           this._updateRangedBehavior(dt, player, dist, dx, dy, contactDist, effects, bullets);
+        } else if (this.type === 'heavy') {
+          this._updateHeavyBehavior(dt, player, dist, dx, dy, contactDist, effects, sound);
         } else if (dist > contactDist) {
           let dirX = dx / dist;
           let dirY = dy / dist;
@@ -235,6 +251,73 @@ export class Enemy {
     }
   }
 
+  /**
+   * Поведение heavy-врага: медленное сближение + слэм (AoE).
+   *
+   * Цикл:
+   *  1. attackCooldown > 0 — Heavy медленно идёт к игроку.
+   *  2. attackCooldown <= 0 и dist <= slamRange — запускается замах
+   *     (_slamWindup = slamWindup). Heavy останавливается (moving = false).
+   *  3. Пока _slamWindup > 0 — Heavy стоит, таймер тикает. В render
+   *     рисуется растущее кольцо-телеграф. Игрок может выйти из slamRadius.
+   *  4. _slamWindup == 0 — _executeSlam: AoE-урон игроку (если он ещё в
+   *     slamRadius), взрыв-эффект, звук. attackCooldown = attackCooldownDuration.
+   *
+   * Контактного урона у heavy нет — только слэм. Между слэмами Heavy
+   * пассивен, что даёт игроку окно для урона.
+   */
+  _updateHeavyBehavior(dt, player, dist, dx, dy, contactDist, effects, sound) {
+    const typeDef = ENEMY_TYPES.heavy;
+
+    // Замах: heavy стоит, тикает таймер. По завершении — слэм.
+    if (this._slamWindup > 0) {
+      this._slamWindup = Math.max(0, this._slamWindup - dt);
+      if (this._slamWindup <= 0) {
+        this._executeSlam(player, effects, sound, typeDef);
+        this.attackCooldown = this.attackCooldownDuration;
+      }
+      return; // не двигаемся во время замаха
+    }
+
+    // Запуск замаха: кулдаун готов и игрок в радиусе триггера.
+    if (this.attackCooldown <= 0 && dist <= typeDef.slamRange) {
+      this._slamWindup = typeDef.slamWindup;
+      return;
+    }
+
+    // Медленно идёт к игроку (как chaser, но со своей скоростью).
+    if (dist > contactDist) {
+      const step = Math.min(this.speed * dt, dist - contactDist);
+      this.x += (dx / dist) * step;
+      this.y += (dy / dist) * step;
+      this.moving = true;
+    }
+  }
+
+  /**
+   * Выполнить слэм: AoE-урон игроку в радиусе slamRadius + визуал/звук.
+   * Урон — от baseContactDamage × slamDamageMult (волновой contactDamage),
+   * чтобы масштабироваться с волной, как и остальные атаки.
+   */
+  _executeSlam(player, effects, sound, typeDef) {
+    const damage = Math.max(1, Math.round(this.baseContactDamage * typeDef.slamDamageMult));
+    const radius = typeDef.slamRadius;
+
+    if (effects && typeof effects.spawnExplosion === 'function') {
+      effects.spawnExplosion(this.x, this.y, 1);
+    }
+    if (sound && typeof sound.playExplosion === 'function') {
+      sound.playExplosion();
+    }
+
+    if (player && !player.isDead) {
+      const dist = Math.hypot(player.x - this.x, player.y - this.y);
+      if (dist <= radius + player.size / 2) {
+        player.takeDamage(damage);
+      }
+    }
+  }
+
   render(ctx) {
     if (this.isDead) return;
 
@@ -242,6 +325,19 @@ export class Enemy {
     const x = Math.round(this.x);
     const baseY = Math.round(this.y);
     const half = this.size / 2;
+
+    // Heavy: телеграф слэма — растущее кольцо под телом.
+    // Рисуется до тела, чтобы кольцо было на «земле», а тело — поверх.
+    if (this.type === 'heavy' && this._slamWindup > 0) {
+      const total = typeDef.slamWindup;
+      const t = 1 - this._slamWindup / total; // 0 → 1
+      const r = typeDef.slamRadius * (0.25 + 0.75 * t);
+      ctx.strokeStyle = `rgba(255, 180, 80, ${0.35 + 0.5 * t})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x, baseY, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
     ctx.fillRect(x - half + 2, baseY - half + 2, this.size, this.size);
@@ -257,6 +353,16 @@ export class Enemy {
     ctx.fillStyle = flashed ? '#ffffff' : typeDef.bodyColorInner;
     ctx.fillRect(x - half + 1, y - half + 1, this.size - 2, this.size - 2);
 
+    // Heavy: угловые бронеплиты — отличают силуэт от других типов.
+    if (this.type === 'heavy') {
+      ctx.fillStyle = flashed ? '#ffffff' : typeDef.accentColor;
+      const cs = Math.max(2, Math.round(this.size * 0.15));
+      ctx.fillRect(x - half, y - half, cs, cs);
+      ctx.fillRect(x + half - cs, y - half, cs, cs);
+      ctx.fillRect(x - half, y + half - cs, cs, cs);
+      ctx.fillRect(x + half - cs, y + half - cs, cs, cs);
+    }
+
     const c = CANNON_OFFSETS[this.facing8];
     ctx.fillStyle = typeDef.accentColor;
     ctx.fillRect(x + c.x - 2, y + c.y - 2, 4, 4);
@@ -268,7 +374,9 @@ export class Enemy {
   }
 
   _renderHealthBar(ctx, x, y) {
-    const barW = 14;
+    // Ширина полосы масштабируется с размером тела: для heavy (24px) — 29px,
+    // для chaser (12px) — 14px (минимум).
+    const barW = Math.max(14, Math.round(this.size * 1.2));
     const barH = 3;
     const barX = x - barW / 2;
     const barY = y;

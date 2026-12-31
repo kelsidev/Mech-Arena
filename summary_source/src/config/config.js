@@ -76,6 +76,14 @@ export const CANNON_OFFSETS = [
 // (maxHp/speed/contactDamage/attackCooldownDuration из SpawnManager).
 // Цвета используются в Enemy.render для визуального различения на арене.
 //
+// Общие поля типа:
+//   speedMult, hpMult, attackCooldownMult, contactDamageMult — множители.
+//   sizeMult (опционально, по умолчанию 1.0) — множитель размера тела
+//     (влияет на хитбокс, коллизии и отрисовку; size = round(enemySize * sizeMult)).
+//   damageTakenMult (опционально, по умолчанию 1.0) — множитель входящего
+//     урона (броня). Применяется в Enemy.takeDamage. Минимум 1 ед. урона
+//     за попадание гарантируется, чтобы броня не делала врага неуязвимым.
+//
 // chaser — базовый преследователь (все множители 1.0, текущие цвета).
 // scout  — быстрый разведчик: быстрее, хрупче, чаще бьёт, но слабее за удар.
 //          Дополнительно в Enemy.update для scout включено «змейкое»
@@ -86,6 +94,11 @@ export const CANNON_OFFSETS = [
 //          Контактный урон ослаблен (contactDamageMult 0.7), основной урон —
 //          через снаряд (projectileDamageMult применяется к базовому
 //          contactDamage волны, а не к уже уменьшенному контактному).
+// heavy  — тяжёлый противник: медленный, прочный, давит на пространство.
+//          Крупное тело (sizeMult 2.0), броня (damageTakenMult 0.6).
+//          Основная атака — слэм (AoE): при сближении на slamRange
+//          останавливается на slamWindup (телеграф — растущее кольцо),
+//          затем наносит урон в радиусе slamRadius. Контактного урона нет.
 export const ENEMY_TYPES = {
   chaser: {
     speedMult: 1.0,
@@ -129,5 +142,29 @@ export const ENEMY_TYPES = {
     projectileSize: 4,
     projectileLife: 2.5,
     projectileColor: '#c86bff',
+  },
+  heavy: {
+    // Медленный, прочный, давит на пространство. Основная атака — слэм (AoE).
+    speedMult: 0.55,
+    hpMult: 2.8,
+    attackCooldownMult: 2.0,
+    contactDamageMult: 1.0,      // прямой контактный урон не используется
+    sizeMult: 2.0,               // тело 24px (2× chaser) — заметный силуэт
+    damageTakenMult: 0.6,        // броня: входящий урон × 0.6
+
+    bodyColor: '#4a3d2d',
+    bodyColorInner: '#5c4a3a',
+    accentColor: '#8c6a2d',
+    eyeColor: '#ffd480',
+
+    // Слэм: срабатывает, когда игрок в slamRange и attackCooldown готов.
+    // Heavy останавливается на slamWindup (телеграф — растущее кольцо),
+    // затем наносит AoE-урон в радиусе slamRadius. Игрок может уйти из
+    // зоны за время windup (скорость игрока 130 px/s × 0.5s = 65px >
+    // slamRadius 56px — выйти можно даже с нулевой дистанции).
+    slamRange: 48,               // px — дистанция до игрока для запуска слэма
+    slamRadius: 56,              // px — радиус поражения слэма
+    slamDamageMult: 1.3,         // × baseContactDamage (волновой contactDamage)
+    slamWindup: 0.5,             // сек — телеграф перед уроном
   },
 };
