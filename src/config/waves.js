@@ -8,6 +8,7 @@
 //   enemies               — общее количество врагов в волне
 //   scoutCount            — сколько из них — разведчики (scout)
 //   rangedCount           — сколько из них — дальнобойные (ranged)
+//   bomberCount           — сколько из них — подрывники (bomber)
 //   heavyCount            — сколько из них — тяжёлые (heavy)
 //   (остальные — chaser)
 //   hpMult                — множитель HP (от CONFIG.enemyMaxHp)
@@ -40,6 +41,13 @@ export const WAVE_SCALING = {
   // Доля дальнобойных (ranged). Появляются позже scout (base=0, growth=0.04):
   // примерно с 4-й волны при enemies=6. Cap=0.35 — не более трети состава.
   ranged: { base: 0, growth: 0.04, cap: 0.35 },
+
+  // Доля подрывников (bomber). Появляются после ranged (base=0, growth=0.02):
+  // с 5-й волны (7 врагов × 0.08 = 0.56 → 1). Cap=0.12 — обычно один
+  // подрывник за волну. Квота резервируется до heavy: иначе heavy (cap 0.2)
+  // вытесняет подрывников из волн 9–10, где scout + ranged уже не оставляют
+  // свободных слотов.
+  bomber: { base: 0, growth: 0.02, cap: 0.12 },
 
   // Доля тяжёлых (heavy). Появляются позже ranged (base=0, growth=0.03):
   // примерно с 4-й волны (при enemies=6: round(6*0.09)=1). Cap=0.2 —
@@ -84,10 +92,23 @@ export function getWaveDefinition(waveNum) {
   const rangedRatio = Math.min(s.ranged.cap, +(s.ranged.base + s.ranged.growth * t).toFixed(3));
   const rangedCount = Math.min(enemies - scoutCount, Math.round(enemies * rangedRatio));
 
+  // Доля bomber → абсолютное количество, но не больше оставшихся слотов
+  // после scout и ranged (scoutCount + rangedCount + bomberCount <= enemies).
+  // Резервируется до heavy, чтобы подрывники не вытеснялись из поздних волн.
+  const bomberRatio = Math.min(s.bomber.cap, +(s.bomber.base + s.bomber.growth * t).toFixed(3));
+  const bomberCount = Math.min(
+    enemies - scoutCount - rangedCount,
+    Math.round(enemies * bomberRatio)
+  );
+
   // Доля heavy → абсолютное количество, но не больше оставшихся слотов
-  // после scout и ranged (scoutCount + rangedCount + heavyCount <= enemies).
+  // после scout, ranged и bomber
+  // (scoutCount + rangedCount + bomberCount + heavyCount <= enemies).
   const heavyRatio = Math.min(s.heavy.cap, +(s.heavy.base + s.heavy.growth * t).toFixed(3));
-  const heavyCount = Math.min(enemies - scoutCount - rangedCount, Math.round(enemies * heavyRatio));
+  const heavyCount = Math.min(
+    enemies - scoutCount - rangedCount - bomberCount,
+    Math.round(enemies * heavyRatio)
+  );
 
   const isBoss = s.boss.every > 0 && n % s.boss.every === 0;
 
@@ -95,6 +116,7 @@ export function getWaveDefinition(waveNum) {
     enemies,
     scoutCount,
     rangedCount,
+    bomberCount,
     heavyCount,
     hpMult: isBoss ? +(hpMult * s.boss.hpMult).toFixed(3) : hpMult,
     speedMult: isBoss ? +(speedMult * s.boss.speedMult).toFixed(3) : speedMult,

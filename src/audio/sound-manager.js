@@ -125,6 +125,18 @@ export class SoundManager {
     this._playNoise(t, 0.06, 0.2, 'highpass', 3000, 2000);
   }
 
+  /** Поджиг фитиля подрывника: короткий нарастающий писк + шипение. */
+  playFuse() {
+    if (!this.enabled) return;
+    this.init();
+    if (!this.ctx) return;
+    this._resume();
+    const t = this.ctx.currentTime;
+
+    this._playTone(t, 'square', 880, 1320, 0.18, 0.12);
+    this._playNoise(t, 0.12, 0.12, 'highpass', 2500, 4000);
+  }
+
   playExplosion() {
     if (!this.enabled) return;
     this.init();

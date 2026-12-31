@@ -8,7 +8,7 @@ export class Enemy {
    * @param {number} y
    * @param {{maxHp?: number, speed?: number, contactDamage?: number,
    *          attackCooldownDuration?: number, reward?: number,
-   *          type?: 'chaser' | 'scout' | 'ranged' | 'heavy'}} [opts]
+   *          type?: 'chaser' | 'scout' | 'ranged' | 'heavy' | 'bomber'}} [opts]
    */
   constructor(x, y, opts = {}) {
     this.type = opts.type ?? 'chaser';
@@ -16,9 +16,10 @@ export class Enemy {
 
     this.x = x;
     this.y = y;
-    // Размер тела: round(enemySize * sizeMult). Для heavy — 24px (2× chaser).
-    // Округление до целого сохраняет пиксельную чётность (half = size/2 —
-    // целое при чётном size), чтобы fillRect не давал полупиксельных краёв.
+    // Размер тела: round(enemySize * sizeMult). Для heavy — 24px (2× chaser),
+    // для bomber — 14px. Округление до целого сохраняет пиксельную чётность
+    // (half = size/2 — целое при чётном size), чтобы fillRect не давал
+    // полупиксельных краёв.
     this.size = Math.round(CONFIG.enemySize * (typeDef.sizeMult ?? 1));
     this.speed = (opts.speed ?? CONFIG.enemySpeed) * typeDef.speedMult;
 
@@ -27,8 +28,9 @@ export class Enemy {
     this.hitFlash = 0;
 
     // Базовый (волновой) контактный урон до тип-множителя.
-    // Нужен ranged-врагу (урон снаряда) и heavy (урон слэма) — оба считают
-    // от базы, а не от уже ослабленного контактного.
+    // Нужен ranged-врагу (урон снаряда), heavy (урон слэма) и bomber
+    // (урон взрыва) — все считают от базы, а не от уже ослабленного
+    // контактного.
     this.baseContactDamage = opts.contactDamage ?? 10;
     this.contactDamage = Math.round(this.baseContactDamage * typeDef.contactDamageMult);
     this.attackCooldown = 0;
@@ -51,6 +53,15 @@ export class Enemy {
 
     // Heavy: таймер телеграфа слэма. > 0 — идёт замах (heavy стоит).
     this._slamWindup = 0;
+
+    // Bomber: таймер горения фитиля. > 0 — поджиг идёт (bomber стоит).
+    this._fuseTimer = 0;
+    // Bomber: true после самоподрыва — Game не начисляет награду за убийство,
+    // потому что игрок подрывника не уничтожал.
+    this.selfDestructed = false;
+    // Фаза мигания фитиля/корпуса (не зависит от bobPhase, который
+    // сбрасывается в 0, когда враг стоит).
+    this._blinkPhase = 0;
   }
 
   get isDead() {
@@ -91,8 +102,9 @@ export class Enemy {
    * @param {Bullet[]} [bullets] — массив снарядов игры (для ranged-стрельбы).
    *        Передаётся из Game._updateEnemies. Если не передан — ranged
    *        двигается/стрейфит, но не стреляет (безопасная деградация).
-   * @param {SoundManager} [sound] — звук (для слэма heavy). Опционален:
-   *        если не передан — слэм работает без звука.
+   * @param {SoundManager} [sound] — звук (слэм heavy, поджиг и взрыв
+   *        фитиля bomber). Опционален: если не передан — атаки работают
+   *        без звука.
    */
   update(dt, world, player, effects, bullets, sound) {
     if (this.hitFlash > 0) {
@@ -101,6 +113,7 @@ export class Enemy {
     if (this.attackCooldown > 0) {
       this.attackCooldown = Math.max(0, this.attackCooldown - dt);
     }
+    this._blinkPhase += dt;
 
     if (this.isDead) return;
 
@@ -128,6 +141,8 @@ export class Enemy {
           this._updateRangedBehavior(dt, player, dist, dx, dy, contactDist, effects, bullets);
         } else if (this.type === 'heavy') {
           this._updateHeavyBehavior(dt, player, dist, dx, dy, contactDist, effects, sound);
+        } else if (this.type === 'bomber') {
+          this._updateBomberBehavior(dt, player, dist, dx, dy, contactDist, effects, sound);
         } else if (dist > contactDist) {
           let dirX = dx / dist;
           let dirY = dy / dist;
@@ -318,6 +333,78 @@ export class Enemy {
     }
   }
 
+  /**
+   * Поведение подрывника (bomber): сближение + поджиг фитиля + взрыв по площади.
+   *
+   * Цикл:
+   *  1. _fuseTimer == 0 — быстро идёт к игроку.
+   *  2. dist <= fuseRange — поджигает фитиль (_fuseTimer = fuseTime) и
+   *     останавливается. В render рисуется зона blastRadius и мигает корпус.
+   *  3. Пока фитиль горит, игрок может выйти из blastRadius или убить
+   *     подрывника — тогда взрыва не будет (обезврежен).
+   *  4. _fuseTimer == 0 — _detonate: AoE-урон игроку в blastRadius,
+   *     эффект/звук взрыва; подрывник погибает (selfDestructed = true).
+   *
+   * Контактного урона нет — только взрыв. Урон — от baseContactDamage ×
+   * blastDamageMult (масштабируется волной, как слэм heavy).
+   */
+  _updateBomberBehavior(dt, player, dist, dx, dy, contactDist, effects, sound) {
+    const typeDef = ENEMY_TYPES.bomber;
+
+    // Фитиль горит: подрывник стоит, таймер тикает. По завершении — взрыв.
+    if (this._fuseTimer > 0) {
+      this._fuseTimer = Math.max(0, this._fuseTimer - dt);
+      if (this._fuseTimer <= 0) {
+        this._detonate(player, effects, sound, typeDef);
+      }
+      return; // не двигаемся во время горения фитиля
+    }
+
+    // Запуск поджига: игрок в зоне триггера.
+    if (dist <= typeDef.fuseRange) {
+      this._fuseTimer = typeDef.fuseTime;
+      if (sound && typeof sound.playFuse === 'function') {
+        sound.playFuse();
+      }
+      return;
+    }
+
+    // Быстрое сближение с игроком (как chaser, но со своей скоростью).
+    if (dist > contactDist) {
+      const step = Math.min(this.speed * dt, dist - contactDist);
+      this.x += (dx / dist) * step;
+      this.y += (dy / dist) * step;
+      this.moving = true;
+    }
+  }
+
+  /**
+   * Самоподрыв подрывника: AoE-урон игроку в радиусе blastRadius + визуал/звук.
+   * Подрывник погибает; selfDestructed = true, чтобы Game не начислял
+   * награду за убийство (игрок его не уничтожал).
+   */
+  _detonate(player, effects, sound, typeDef) {
+    const damage = Math.max(1, Math.round(this.baseContactDamage * typeDef.blastDamageMult));
+    const radius = typeDef.blastRadius;
+
+    if (effects && typeof effects.spawnExplosion === 'function') {
+      effects.spawnExplosion(this.x, this.y, 1.25);
+    }
+    if (sound && typeof sound.playExplosion === 'function') {
+      sound.playExplosion();
+    }
+
+    if (player && !player.isDead) {
+      const dist = Math.hypot(player.x - this.x, player.y - this.y);
+      if (dist <= radius + player.size / 2) {
+        player.takeDamage(damage);
+      }
+    }
+
+    this.selfDestructed = true;
+    this.hp = 0;
+  }
+
   render(ctx) {
     if (this.isDead) return;
 
@@ -325,6 +412,11 @@ export class Enemy {
     const x = Math.round(this.x);
     const baseY = Math.round(this.y);
     const half = this.size / 2;
+
+    // Bomber: во время горения фитиля корпус мигает — предупреждение
+    // о скором взрыве (в дополнение к кольцам зоны поражения).
+    const bomberBlinkOn = this.type === 'bomber' && this._fuseTimer > 0 &&
+      Math.floor(this._blinkPhase * 16) % 2 === 0;
 
     // Heavy: телеграф слэма — растущее кольцо под телом.
     // Рисуется до тела, чтобы кольцо было на «земле», а тело — поверх.
@@ -339,13 +431,37 @@ export class Enemy {
       ctx.stroke();
     }
 
+    // Bomber: телеграф взрыва — внешнее кольцо blastRadius (граница опасной
+    // зоны) и растущее внутреннее кольцо-таймер. Рисуется до тела.
+    if (this.type === 'bomber' && this._fuseTimer > 0) {
+      const total = typeDef.fuseTime;
+      const t = 1 - this._fuseTimer / total; // 0 → 1
+
+      ctx.fillStyle = `rgba(255, 90, 40, ${0.06 + 0.10 * t})`;
+      ctx.beginPath();
+      ctx.arc(x, baseY, typeDef.blastRadius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = `rgba(255, 120, 50, ${0.4 + 0.5 * t})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x, baseY, typeDef.blastRadius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = `rgba(255, 220, 140, ${0.5 + 0.4 * t})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(x, baseY, Math.max(1, typeDef.blastRadius * t), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
     ctx.fillRect(x - half + 2, baseY - half + 2, this.size, this.size);
 
     const bob = this.moving ? Math.round(Math.sin(this.bobPhase) * 1) : 0;
     const y = baseY + bob;
 
-    const flashed = this.hitFlash > 0;
+    const flashed = this.hitFlash > 0 || bomberBlinkOn;
 
     ctx.fillStyle = flashed ? '#ffcccc' : typeDef.bodyColor;
     ctx.fillRect(x - half, y - half, this.size, this.size);
@@ -361,6 +477,25 @@ export class Enemy {
       ctx.fillRect(x + half - cs, y - half, cs, cs);
       ctx.fillRect(x - half, y + half - cs, cs, cs);
       ctx.fillRect(x + half - cs, y + half - cs, cs, cs);
+    }
+
+    // Bomber: предупреждающая полоса поперёк корпуса + искра фитиля
+    // в верхнем левом углу (тускло мигает в покое, ярко и часто — при
+    // горении). Отличают силуэт подрывника от остальных типов.
+    if (this.type === 'bomber') {
+      ctx.fillStyle = flashed ? '#ffffff' : typeDef.accentColor;
+      const bandH = Math.max(2, Math.round(this.size * 0.2)); // 14px → 3px
+      ctx.fillRect(x - half + 1, y - Math.floor(bandH / 2), this.size - 2, bandH);
+
+      const fuseOn = this._fuseTimer > 0
+        ? Math.floor(this._blinkPhase * 16) % 2 === 0
+        : Math.floor(this._blinkPhase * 3) % 2 === 0;
+      if (fuseOn) {
+        ctx.fillStyle = this._fuseTimer > 0 ? '#fff2a8' : '#ffb04a';
+      } else {
+        ctx.fillStyle = '#8a3a12';
+      }
+      ctx.fillRect(x - half + 1, y - half + 1, 2, 2);
     }
 
     const c = CANNON_OFFSETS[this.facing8];

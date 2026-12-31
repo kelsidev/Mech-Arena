@@ -842,8 +842,8 @@ export class Game {
     for (const e of this.enemies) {
       // bullets передаётся для ranged-стрельбы (Enemy.update принимает
       // его как опциональный 5-й аргумент). sound передаётся для слэма
-      // heavy (опциональный 6-й аргумент). Если тип врага не использует
-      // эти аргументы — они игнорируются.
+      // heavy и поджига/взрыва фитиля bomber (опциональный 6-й аргумент).
+      // Если тип врага не использует эти аргументы — они игнорируются.
       e.update(dt, this.world, this.player, this.effects, this.bullets, this.sound);
     }
 
@@ -889,6 +889,10 @@ export class Game {
   _awardEnemyKill(enemy) {
     if (!enemy || enemy.rewardClaimed) return;
     enemy.rewardClaimed = true;
+
+    // Подрывник, взорвавшийся сам, не считается убитым игроком:
+    // без металлолома, дропа и срабатывания Explosive Core.
+    if (enemy.selfDestructed) return;
 
     this.kills += 1;
 
