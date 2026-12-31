@@ -1,31 +1,79 @@
 // Определения волн для Mech Arena.
 //
-// Каждая волна — объект с параметрами спавна. Порядок = порядок волн в забеге.
-// Длина массива = число волн за забег (используется WaveManager как totalWaves).
+// Волны генерируются из WAVE_SCALING по формуле от номера волны.
+// Длина WAVE_DEFINITIONS = WAVE_SCALING.totalWaves (используется WaveManager
+// как totalWaves).
 //
-// Поля:
-//   enemies   — количество врагов в волне (обязательно)
-//   hpMult    — множитель HP врага (от CONFIG.enemyMaxHp)
-//   speedMult — множитель скорости врага (от CONFIG.enemySpeed)
-//   isBoss    — флаг боссовой волны (метаданные для HUD/звука/победы)
-//   label     — короткая метка для HUD/логов
-//   pauseAfter — (опционально) пауза после этой волны, сек.
-//                Если не задано — используется CONFIG.waveIntermission.
-//
-// Заметка: поведение босса (спец. Enemy, фазы и т.п.) пока не реализовано —
-// isBoss прокидывается в колбэк onWaveStart(waveNum, def), чтобы UI/звук
-// могли реагировать. Когда появится класс босса — добавить сюда поле `enemyType`
-// и учесть его в SpawnManager._createEnemy.
+// Поля определения волны:
+//   enemies               — количество врагов в волне
+//   hpMult                — множитель HP (от CONFIG.enemyMaxHp)
+//   speedMult             — множитель скорости (от CONFIG.enemySpeed)
+//   spawnIntervalMult     — множитель интервала спавна (от CONFIG.waveSpawnInterval);
+//                           меньше 1 = враги появляются чаще
+//   contactDamage         — контактный урон врага игроку
+//   attackCooldownDuration— пауза между контактными атаками, сек
+//   isBoss                — флаг боссовой волны
+//   label                 — метка для HUD/логов
+//   pauseAfter            — (опционально) пауза после волны, сек
 
-export const WAVE_DEFINITIONS = [
-  { enemies: 3,  hpMult: 1.00, speedMult: 1.00, label: 'Разведка'  },
-  { enemies: 4,  hpMult: 1.25, speedMult: 1.05, label: 'Патруль'  },
-  { enemies: 5,  hpMult: 1.50, speedMult: 1.10, label: 'Зачистка' },
-  { enemies: 6,  hpMult: 1.75, speedMult: 1.15, label: 'Штурм'    },
-  { enemies: 7,  hpMult: 2.00, speedMult: 1.20, label: 'Натиск'   },
-  { enemies: 8,  hpMult: 2.25, speedMult: 1.25, label: 'Оцепление' },
-  { enemies: 9,  hpMult: 2.50, speedMult: 1.30, label: 'Прорыв'   },
-  { enemies: 10, hpMult: 2.75, speedMult: 1.35, label: 'Лавина'   },
-  { enemies: 11, hpMult: 3.00, speedMult: 1.40, label: 'Стена'    },
-  { enemies: 12, hpMult: 3.50, speedMult: 1.50, label: 'БОСС', isBoss: true, pauseAfter: 4.0 },
-];
+export const WAVE_SCALING = {
+  // Число волн за забег. Для бесконечного режима нужно будет поддержать
+  // это в WaveManager (сейчас он берёт totalWaves из длины массива).
+  totalWaves: 10,
+
+  enemies: { base: 3, growth: 1, cap: 24 },            // +1 враг за волну
+  hp:      { base: 1.0, growth: 0.22, cap: 8.0 },       // +22% базового HP за волну
+  speed:   { base: 1.0, growth: 0.05, cap: 1.9 },       // +5% скорости за волну
+  spawnIntervalMult: { base: 1.0, growth: -0.05, min: 0.4 }, // спавн плотнее
+  contactDamage: { base: 10, growth: 1.5, cap: 40 },    // +1.5 урона за волну
+  attackCooldown: { base: 0.5, growth: -0.015, min: 0.2 }, // атакует чаще
+
+  boss: {
+    every: 5,          // каждая N-я волна — босс (0 = отключить)
+    hpMult: 1.4,       // доп. множитель HP для босса
+    speedMult: 1.1,    // доп. множитель скорости для босса
+    pauseAfter: 4.0,   // пауза после боссовой волны, сек
+  },
+};
+
+/**
+ * Сгенерировать определение волны по её номеру (1-based).
+ * @param {number} waveNum
+ * @returns {object}
+ */
+export function getWaveDefinition(waveNum) {
+  const n = Math.max(1, waveNum | 0);
+  const t = n - 1; // «ступеней роста» от первой волны
+  const s = WAVE_SCALING;
+
+  const enemies = Math.min(s.enemies.cap, Math.round(s.enemies.base + s.enemies.growth * t));
+  const hpMult  = Math.min(s.hp.cap, +(s.hp.base + s.hp.growth * t).toFixed(3));
+  const speedMult = Math.min(s.speed.cap, +(s.speed.base + s.speed.growth * t).toFixed(3));
+  const spawnIntervalMult = Math.max(s.spawnIntervalMult.min,
+    +(s.spawnIntervalMult.base + s.spawnIntervalMult.growth * t).toFixed(3));
+  const contactDamage = Math.min(s.contactDamage.cap,
+    Math.round(s.contactDamage.base + s.contactDamage.growth * t));
+  const attackCooldownDuration = Math.max(s.attackCooldown.min,
+    +(s.attackCooldown.base + s.attackCooldown.growth * t).toFixed(3));
+
+  const isBoss = s.boss.every > 0 && n % s.boss.every === 0;
+
+  const def = {
+    enemies,
+    hpMult: isBoss ? +(hpMult * s.boss.hpMult).toFixed(3) : hpMult,
+    speedMult: isBoss ? +(speedMult * s.boss.speedMult).toFixed(3) : speedMult,
+    spawnIntervalMult,
+    contactDamage,
+    attackCooldownDuration,
+    isBoss,
+    label: isBoss ? 'БОСС' : `Волна ${n}`,
+  };
+  if (isBoss) def.pauseAfter = s.boss.pauseAfter;
+  return def;
+}
+
+// Готовый массив волн для WaveManager (длина = totalWaves).
+export const WAVE_DEFINITIONS = Array.from(
+  { length: WAVE_SCALING.totalWaves },
+  (_, i) => getWaveDefinition(i + 1),
+);

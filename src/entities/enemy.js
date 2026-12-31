@@ -5,7 +5,8 @@ export class Enemy {
   /**
    * @param {number} x
    * @param {number} y
-   * @param {{maxHp?: number, speed?: number}} [opts]
+   * @param {{maxHp?: number, speed?: number, contactDamage?: number,
+   *          attackCooldownDuration?: number}} [opts]
    */
   constructor(x, y, opts = {}) {
     this.x = x;
@@ -17,9 +18,9 @@ export class Enemy {
     this.hp = this.maxHp;
     this.hitFlash = 0;
 
-    this.contactDamage = 10;
+    this.contactDamage = opts.contactDamage ?? 10;
     this.attackCooldown = 0;
-    this.attackCooldownDuration = 0.5;
+    this.attackCooldownDuration = opts.attackCooldownDuration ?? 0.5;
 
     this.moving = false;
     this.bobPhase = 0;

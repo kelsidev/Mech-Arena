@@ -9,8 +9,8 @@ import { Enemy } from '../entities/enemy.js';
  * отвечает WaveManager (src/game/wave-manager.js).
  *
  * SpawnManager получает «спецификацию волны» (spec) и выдаёт врагов
- * по одному с интервалом CONFIG.waveSpawnInterval, выбирая безопасную
- * точку (не рядом с игроком и не поверх других врагов).
+ * по одному с интервалом spec.spawnIntervalMult * CONFIG.waveSpawnInterval,
+ * выбирая безопасную точку (не рядом с игроком и не поверх других врагов).
  *
  * Не мутирует массив enemies — возвращает массив созданных Enemy.
  *
@@ -42,18 +42,21 @@ export class SpawnManager {
     this.totalToSpawn = 0;
     this.enemiesToSpawn = 0;
     this.spawnTimer = 0;
+    this.spawnInterval = CONFIG.waveSpawnInterval;
   }
 
   /** Мягкий сброс таймера спавна (например, после респавна игрока). */
   softReset() {
     if (this.isSpawning) {
-      this.spawnTimer = CONFIG.waveSpawnInterval;
+      this.spawnTimer = this.spawnInterval;
     }
   }
 
   /**
    * Задать спеку текущей волны.
-   * @param {{enemies:number, hpMult?:number, speedMult?:number, isBoss?:boolean, label?:string}} spec
+   * @param {{enemies:number, hpMult?:number, speedMult?:number,
+   *          spawnIntervalMult?:number, contactDamage?:number,
+   *          attackCooldownDuration?:number, isBoss?:boolean, label?:string}} spec
    * @param {number} [waveNumber=0]
    * @param {number} [totalWaves=0]
    */
@@ -63,7 +66,11 @@ export class SpawnManager {
     this.totalWaves = totalWaves;
     this.totalToSpawn = spec.enemies ?? 0;
     this.enemiesToSpawn = this.totalToSpawn;
-    this.spawnTimer = CONFIG.waveSpawnInterval; // первый враг — на следующем тике
+
+    // Свой интервал на волну (меньше 1 = спавн плотнее).
+    const mult = spec.spawnIntervalMult ?? 1;
+    this.spawnInterval = Math.max(0.05, CONFIG.waveSpawnInterval * mult);
+    this.spawnTimer = this.spawnInterval; // первый враг — на следующем тике
   }
 
   /** Все враги текущей волны уже выданы? */
@@ -97,11 +104,11 @@ export class SpawnManager {
     if (player && player.isDead) return [];
 
     this.spawnTimer += dt;
-    if (this.spawnTimer < CONFIG.waveSpawnInterval) return [];
+    if (this.spawnTimer < this.spawnInterval) return [];
 
     // Safety-cap: если живых врагов уже слишком много — придерживаем спавн.
     if (this._countAlive(enemies) >= CONFIG.spawnMaxEnemies) {
-      this.spawnTimer = CONFIG.waveSpawnInterval;
+      this.spawnTimer = this.spawnInterval;
       return [];
     }
 
@@ -126,8 +133,14 @@ export class SpawnManager {
     const maxHp = CONFIG.enemyMaxHp * (spec.hpMult ?? 1);
     const speed = CONFIG.enemySpeed * (spec.speedMult ?? 1);
 
+    const opts = { maxHp, speed };
+    if (spec.contactDamage != null) opts.contactDamage = spec.contactDamage;
+    if (spec.attackCooldownDuration != null) {
+      opts.attackCooldownDuration = spec.attackCooldownDuration;
+    }
+
     // Позже: если spec.enemyType или spec.isBoss — создавать спец. класс.
-    return new Enemy(x, y, { maxHp, speed });
+    return new Enemy(x, y, opts);
   }
 
   _countAlive(enemies) {
