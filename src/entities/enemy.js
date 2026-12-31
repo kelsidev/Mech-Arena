@@ -6,7 +6,7 @@ export class Enemy {
    * @param {number} x
    * @param {number} y
    * @param {{maxHp?: number, speed?: number, contactDamage?: number,
-   *          attackCooldownDuration?: number}} [opts]
+   *          attackCooldownDuration?: number, reward?: number}} [opts]
    */
   constructor(x, y, opts = {}) {
     this.x = x;
@@ -21,6 +21,11 @@ export class Enemy {
     this.contactDamage = opts.contactDamage ?? 10;
     this.attackCooldown = 0;
     this.attackCooldownDuration = opts.attackCooldownDuration ?? 0.5;
+
+    // Награда за уничтожение. Может быть переопределена через opts.reward
+    // (например, для боссов/элиток из SpawnManager).
+    this.reward = Math.max(0, Math.round(opts.reward ?? CONFIG.enemyReward));
+    this.rewardClaimed = false;
 
     this.moving = false;
     this.bobPhase = 0;

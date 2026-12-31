@@ -40,6 +40,9 @@ export class Game {
 
     this.enemies = [];
 
+    // Награда за забег (металлолом).
+    this.scrap = 0;
+
     // Низкоуровневый спавнер и высокоуровневый менеджер волн.
     this.spawnManager = new SpawnManager();
     this.waveManager = new WaveManager({
@@ -300,8 +303,25 @@ export class Game {
     }
 
     for (let i = this.enemies.length - 1; i >= 0; i--) {
-      if (this.enemies[i].isDead) this.enemies.splice(i, 1);
+      const e = this.enemies[i];
+      if (e.isDead) {
+        this._awardEnemyKill(e);
+        this.enemies.splice(i, 1);
+      }
     }
+  }
+
+  /**
+   * Начислить награду за уничтоженного врага.
+   * Единственная точка начисления: вызывается при удалении мёртвого врага
+   * из массива, поэтому срабатывает ровно один раз на врага.
+   */
+  _awardEnemyKill(enemy) {
+    if (!enemy || enemy.rewardClaimed) return;
+    enemy.rewardClaimed = true;
+
+    const amount = Math.max(0, enemy.reward ?? CONFIG.enemyReward);
+    if (amount > 0) this.scrap += amount;
   }
 
   _resolvePlayerEnemyOverlap() {
@@ -411,6 +431,7 @@ export class Game {
     // 3. Локальные таймеры/флаги Game.
     this.deathTimer = 0;
     this.muzzleFlash = 0;
+    this.scrap = 0;
 
     // 4. Оружие — полные магазины, без перезарядки, дефолтное в руках.
     for (const w of Object.values(this.weapons)) {

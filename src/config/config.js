@@ -18,6 +18,7 @@ export const CONFIG = {
   enemySize: 12,
   enemySpeed: 60,
   enemyMaxHp: 30,
+  enemyReward: 1,                   // металлолом за уничтожение врага
 
   // Спавн противников (общие ограничения по точкам)
   spawnMinDistanceFromPlayer: 100,  // px — не спавнить ближе к игроку

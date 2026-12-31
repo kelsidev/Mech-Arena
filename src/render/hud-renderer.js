@@ -11,6 +11,7 @@ export class HudRenderer {
     this._renderHUD(ctx);
     this._renderWaveInfo(ctx);
     this._renderHealthBar(ctx);
+    this._renderScrap(ctx);
     this._renderWeaponBar(ctx);
     this._renderWeaponStats(ctx);
     this._renderJoystick(ctx);
@@ -189,6 +190,33 @@ export class HudRenderer {
     ctx.font = '8px monospace';
     ctx.textBaseline = 'top';
     ctx.fillText(`${Math.max(0, Math.round(hp))}/${maxHp}`, barX + 2, barY + 1);
+  }
+
+  /** Счётчик награды за забег — металлолом. */
+  _renderScrap(ctx) {
+    const g = this.game;
+    const scrap = Number.isFinite(g.scrap) ? g.scrap : 0;
+    const text = `МЕТАЛЛОЛОМ: ${scrap}`;
+
+    ctx.font = 'bold 8px monospace';
+    ctx.textBaseline = 'top';
+    ctx.textAlign = 'left';
+
+    const tw = ctx.measureText(text).width;
+    const x = 6;
+    const y = 58;
+    const w = tw + 10;
+    const h = 12;
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+    ctx.fillRect(x, y, w, h);
+
+    ctx.strokeStyle = '#e8b44a';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+
+    ctx.fillStyle = '#e8b44a';
+    ctx.fillText(text, x + 5, y + 3);
   }
 
   _renderWeaponBar(ctx) {
