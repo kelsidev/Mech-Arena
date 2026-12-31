@@ -6,12 +6,11 @@
 import { ITEMS } from '../config/items.js';
 
 export const SLOT_DEFINITIONS = [
-  { key: 'weapon_a', type: 'weaponMod', label: 'ОР.1'  },
-  { key: 'weapon_b', type: 'weaponMod', label: 'ОР.2'  },
-  { key: 'body_a',   type: 'playerMod', label: 'КОР.1' },
-  { key: 'body_b',   type: 'playerMod', label: 'КОР.2' },
-  { key: 'module_a', type: 'module',    label: 'МОД.1' },
-  { key: 'module_b', type: 'module',    label: 'МОД.2' },
+  { key: 'primaryWeapon',   type: 'weaponMod', label: 'ОР.ОСН' },
+  { key: 'secondaryWeapon', type: 'weaponMod', label: 'ОР.ДОП' },
+  { key: 'armor',           type: 'armor',     label: 'БРОНЯ'  },
+  { key: 'engine',          type: 'engine',    label: 'ДВИГ'   },
+  { key: 'utility',         type: 'module',    label: 'МОДУЛЬ' },
 ];
 
 export class EquipmentSystem {

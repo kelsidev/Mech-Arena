@@ -5,6 +5,12 @@
 // указанному стволу (например, 'shotgun'). Без weaponKey — ко всем стволам.
 // Стаки: add умножается на стаки, mult прибавляет (value - 1) за каждый стак.
 //   Пример: mult 1.20 × 3 стака = 1 + 0.20*3 = 1.60 (+60%).
+//
+// Типы предметов (type) соответствуют слотам EquipmentSystem:
+//   weaponMod — основное/дополнительное оружие
+//   armor     — броня
+//   engine    — двигатель
+//   module    — вспомогательный модуль
 
 export const ITEM_RARITY = {
   common: { key: 'common', label: 'Обычный',   color: '#8a90a0', border: '#5a5f6a', weight: 60 },
@@ -87,24 +93,25 @@ export const ITEMS = {
     ],
   },
 
-  // === Игрок: скорость ===
+  // === Двигатель: скорость ===
   turbo_engine: {
     id: 'turbo_engine', name: 'Turbo Engine',
     desc: '+20% скорости передвижения',
-    rarity: 'common', type: 'playerMod', maxStacks: 3,
+    rarity: 'common', type: 'engine', maxStacks: 3,
     modifiers: [{ target: 'player.speed', op: 'mult', value: 1.20 }],
   },
-  // === Игрок: HP ===
+
+  // === Броня: HP ===
   reinforced_plating: {
     id: 'reinforced_plating', name: 'Reinforced Plating',
     desc: '+30 к максимальному HP',
-    rarity: 'common', type: 'playerMod', maxStacks: 3,
+    rarity: 'common', type: 'armor', maxStacks: 3,
     modifiers: [{ target: 'player.maxHp', op: 'add', value: 30 }],
   },
   light_frame: {
     id: 'light_frame', name: 'Light Frame',
     desc: '+15% скорости, −10% максимального HP',
-    rarity: 'rare', type: 'playerMod', maxStacks: 1,
+    rarity: 'rare', type: 'armor', maxStacks: 1,
     modifiers: [
       { target: 'player.speed', op: 'mult', value: 1.15 },
       { target: 'player.maxHp', op: 'mult', value: 0.90 },
@@ -113,14 +120,14 @@ export const ITEMS = {
   bulwark: {
     id: 'bulwark', name: 'Bulwark',
     desc: '+60 к максимальному HP, −10% скорости',
-    rarity: 'rare', type: 'playerMod', maxStacks: 1,
+    rarity: 'rare', type: 'armor', maxStacks: 1,
     modifiers: [
       { target: 'player.maxHp', op: 'add', value: 60 },
       { target: 'player.speed', op: 'mult', value: 0.90 },
     ],
   },
 
-  // === Модули поведения (производные статы) ===
+  // === Вспомогательные модули (производные статы) ===
   repair_bot: {
     id: 'repair_bot', name: 'Repair Bot',
     desc: 'Восстанавливает 2 HP/с',
