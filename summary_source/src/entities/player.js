@@ -21,6 +21,7 @@ export class Player {
     this.chainChance = 0;
     this.chainDamage = 0;
     this.chainRadius = 0;
+    this.chainJumps = 0;
     this.explosiveDamage = 0;
     this.explosiveRadius = 0;
     this.droneCount = 0;   // кол-во Repair Bot дронов (визуал)
@@ -56,6 +57,7 @@ export class Player {
     this.chainChance     = stats.chainChance     ?? 0;
     this.chainDamage     = stats.chainDamage     ?? 0;
     this.chainRadius     = stats.chainRadius     ?? 0;
+    this.chainJumps      = stats.chainJumps      ?? 0;
     this.explosiveDamage = stats.explosiveDamage ?? 0;
     this.explosiveRadius = stats.explosiveRadius ?? 0;
     this.droneCount      = stats.droneCount      ?? 0;
