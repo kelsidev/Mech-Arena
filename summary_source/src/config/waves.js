@@ -6,7 +6,9 @@
 //
 // Поля определения волны:
 //   enemies               — общее количество врагов в волне
-//   scoutCount            — сколько из них — разведчики (scout); остальные — chaser
+//   scoutCount            — сколько из них — разведчики (scout)
+//   rangedCount           — сколько из них — дальнобойные (ranged)
+//   (остальные — chaser)
 //   hpMult                — множитель HP (от CONFIG.enemyMaxHp)
 //   speedMult             — множитель скорости (от CONFIG.enemySpeed)
 //   spawnIntervalMult     — множитель интервала спавна (от CONFIG.waveSpawnInterval);
@@ -33,6 +35,10 @@ export const WAVE_SCALING = {
   // base=0 → на 1-й волне только chaser'ы (обучение базе).
   // growth=0.06 за волну, cap=0.5 — к 10-й волне до половины состава.
   scout: { base: 0, growth: 0.06, cap: 0.5 },
+
+  // Доля дальнобойных (ranged). Появляются позже scout (base=0, growth=0.04):
+  // примерно с 4-й волны при enemies=6. Cap=0.35 — не более трети состава.
+  ranged: { base: 0, growth: 0.04, cap: 0.35 },
 
   boss: {
     every: 5,          // каждая N-я волна — босс (0 = отключить)
@@ -66,11 +72,17 @@ export function getWaveDefinition(waveNum) {
   const scoutRatio = Math.min(s.scout.cap, +(s.scout.base + s.scout.growth * t).toFixed(3));
   const scoutCount = Math.min(enemies, Math.round(enemies * scoutRatio));
 
+  // Доля ranged → абсолютное количество, но не больше оставшихся слотов
+  // после scout (scoutCount + rangedCount <= enemies).
+  const rangedRatio = Math.min(s.ranged.cap, +(s.ranged.base + s.ranged.growth * t).toFixed(3));
+  const rangedCount = Math.min(enemies - scoutCount, Math.round(enemies * rangedRatio));
+
   const isBoss = s.boss.every > 0 && n % s.boss.every === 0;
 
   const def = {
     enemies,
     scoutCount,
+    rangedCount,
     hpMult: isBoss ? +(hpMult * s.boss.hpMult).toFixed(3) : hpMult,
     speedMult: isBoss ? +(speedMult * s.boss.speedMult).toFixed(3) : speedMult,
     spawnIntervalMult,
@@ -86,5 +98,5 @@ export function getWaveDefinition(waveNum) {
 // Готовый массив волн для WaveManager (длина = totalWaves).
 export const WAVE_DEFINITIONS = Array.from(
   { length: WAVE_SCALING.totalWaves },
-  (_, i) => getWaveDefinition(i + 1),
+  (_, i) => getWaveDefinition(i + 1)
 );

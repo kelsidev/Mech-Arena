@@ -80,6 +80,12 @@ export const CANNON_OFFSETS = [
 // scout  — быстрый разведчик: быстрее, хрупче, чаще бьёт, но слабее за удар.
 //          Дополнительно в Enemy.update для scout включено «змейкое»
 //          боковое колебание направления (см. weave).
+// ranged — дальнобойный противник: держит дистанцию (preferredDistance),
+//          отступает при сближении (retreatDistance), стрейфит в «коридоре»
+//          между ними и периодически стреляет снарядами (Bullet с owner='enemy').
+//          Контактный урон ослаблен (contactDamageMult 0.7), основной урон —
+//          через снаряд (projectileDamageMult применяется к базовому
+//          contactDamage волны, а не к уже уменьшенному контактному).
 export const ENEMY_TYPES = {
   chaser: {
     speedMult: 1.0,
@@ -100,5 +106,28 @@ export const ENEMY_TYPES = {
     bodyColorInner: '#3a5c5c',
     accentColor: '#2d8c8c',
     eyeColor: '#b0ffff',
+  },
+  ranged: {
+    speedMult: 0.85,
+    hpMult: 0.8,
+    attackCooldownMult: 1.0,
+    contactDamageMult: 0.7,
+
+    bodyColor: '#3d2d4a',
+    bodyColorInner: '#4d3a5c',
+    accentColor: '#8c2d8c',
+    eyeColor: '#e0b0ff',
+
+    // Ranged-специфичные параметры поведения (px, px/s, сек).
+    preferredDistance: 110,     // держит такую дистанцию до игрока
+    retreatDistance: 70,        // если игрок ближе — отступает
+    minShootDistance: 40,       // не стреляет вплотную (игрок слишком близко)
+    maxShootDistance: 220,      // не стреляет, если игрок слишком далеко
+
+    projectileSpeed: 150,       // px/s
+    projectileDamageMult: 1.0,  // × baseContactDamage (волновой contactDamage)
+    projectileSize: 4,
+    projectileLife: 2.5,
+    projectileColor: '#c86bff',
   },
 };

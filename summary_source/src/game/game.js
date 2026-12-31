@@ -840,7 +840,10 @@ export class Game {
 
   _updateEnemies(dt) {
     for (const e of this.enemies) {
-      e.update(dt, this.world, this.player, this.effects);
+      // bullets передаётся для ranged-стрельбы (Enemy.update принимает
+      // его как опциональный 5-й аргумент). Если Enemy не ranged —
+      // аргумент игнорируется.
+      e.update(dt, this.world, this.player, this.effects, this.bullets);
     }
 
     for (let i = 0; i < this.enemies.length; i++) {
@@ -989,6 +992,15 @@ export class Game {
         if (destroyed) {
           this._killBullet(b, i);
         }
+      } else if (b.owner === 'enemy') {
+        // Вражеский снаряд (ranged-противник). Урон игроку и удаление пули.
+        // Визуальный/звуковой фидбек получения урона игроком выполняется
+        // в основном update() по факту изменения hp/shield — единая точка
+        // обратной связи, без дублирования эффектов.
+        if (!this.player.isDead && this._bulletHitsPlayer(b)) {
+          this.player.takeDamage(b.damage);
+          this._killBullet(b, i);
+        }
       }
     }
   }
@@ -998,6 +1010,13 @@ export class Game {
     const eHalf = e.size / 2;
     return Math.abs(b.x - e.x) <= bHalf + eHalf &&
            Math.abs(b.y - e.y) <= bHalf + eHalf;
+  }
+
+  _bulletHitsPlayer(b) {
+    const bHalf = b.size / 2;
+    const pHalf = this.player.size / 2;
+    return Math.abs(b.x - this.player.x) <= bHalf + pHalf &&
+           Math.abs(b.y - this.player.y) <= bHalf + pHalf;
   }
 
   restartRun() {

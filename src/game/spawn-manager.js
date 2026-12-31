@@ -12,9 +12,13 @@ import { Enemy } from '../entities/enemy.js';
  * по одному с интервалом spec.spawnIntervalMult * CONFIG.waveSpawnInterval,
  * выбирая безопасную точку (не рядом с игроком и не поверх других врагов).
  *
- * Поддерживает типы врагов через spec.scoutCount: до этого количества
- * из общего spec.enemies будут разведчиками (scout), остальные — chaser.
+ * Поддерживает типы врагов через spec.scoutCount и spec.rangedCount:
+ *  - до scoutCount — разведчики (scout);
+ *  - до rangedCount — дальнобойные (ranged);
+ *  - остальные — chaser.
  * Выбор типа — вероятностный, с форсированием квоты к концу волны.
+ * Квоты не пересекаются: scoutCount + rangedCount <= enemies (это
+ * гарантирует getWaveDefinition в waves.js).
  *
  * Не мутирует массив enemies — возвращает массив созданных Enemy.
  *
@@ -46,6 +50,7 @@ export class SpawnManager {
     this.totalToSpawn = 0;
     this.enemiesToSpawn = 0;
     this.scoutsToSpawn = 0;  // сколько ещё разведчиков осталось выдать
+    this.rangedToSpawn = 0;  // сколько ещё дальнобойных осталось выдать
     this.spawnTimer = 0;
     this.spawnInterval = CONFIG.waveSpawnInterval;
   }
@@ -59,7 +64,8 @@ export class SpawnManager {
 
   /**
    * Задать спеку текущей волны.
-   * @param {{enemies:number, scoutCount?:number, hpMult?:number, speedMult?:number,
+   * @param {{enemies:number, scoutCount?:number, rangedCount?:number,
+   *          hpMult?:number, speedMult?:number,
    *          spawnIntervalMult?:number, contactDamage?:number,
    *          attackCooldownDuration?:number, isBoss?:boolean, label?:string}} spec
    * @param {number} [waveNumber=0]
@@ -72,6 +78,11 @@ export class SpawnManager {
     this.totalToSpawn = spec.enemies ?? 0;
     this.enemiesToSpawn = this.totalToSpawn;
     this.scoutsToSpawn = Math.min(this.totalToSpawn, spec.scoutCount ?? 0);
+    // ranged-квота не должна превышать остаток слотов после scout.
+    this.rangedToSpawn = Math.min(
+      this.totalToSpawn - this.scoutsToSpawn,
+      spec.rangedCount ?? 0
+    );
 
     // Свой интервал на волну (меньше 1 = спавн плотнее).
     const mult = spec.spawnIntervalMult ?? 1;
@@ -125,6 +136,7 @@ export class SpawnManager {
     // считалась от полного числа оставшихся слотов (включая текущий).
     const type = this._pickEnemyType();
     if (type === 'scout') this.scoutsToSpawn--;
+    else if (type === 'ranged') this.rangedToSpawn--;
 
     this.spawnTimer = 0;
     this.enemiesToSpawn--;
@@ -139,17 +151,38 @@ export class SpawnManager {
   }
 
   /**
-   * Выбор типа врага для очередного спавна.
-   * - Нет квоты разведчиков → chaser.
-   * - Оставшихся слотов ровно столько же, сколько разведчиков → форсим scout.
-   * - Иначе вероятность = scoutsToSpawn / enemiesToSpawn.
+   * Выбор типа врага для очередного спавна (3 типа: scout / ranged / chaser).
+   *
+   * Логика:
+   *  - нет квот → chaser;
+   *  - оставшихся слотов <= суммарной квоты → обязаны выбрать из квоты
+   *    (иначе квоты не будут выполнены к концу волны);
+   *  - иначе — вероятностный выбор пропорционально квоте/remaining.
+   *
+   * Инвариант: scoutsToSpawn + rangedToSpawn <= enemiesToSpawn.
+   * Он поддерживается корректным декрементом и начальной установкой квот.
    */
   _pickEnemyType() {
-    if (this.scoutsToSpawn <= 0) return 'chaser';
-    if (this.scoutsToSpawn >= this.enemiesToSpawn) return 'scout';
-    return Math.random() < this.scoutsToSpawn / this.enemiesToSpawn
-      ? 'scout'
-      : 'chaser';
+    const remaining = this.enemiesToSpawn;
+    const scoutLeft = this.scoutsToSpawn;
+    const rangedLeft = this.rangedToSpawn;
+    const quotaLeft = scoutLeft + rangedLeft;
+
+    if (quotaLeft <= 0) return 'chaser';
+
+    // Все оставшиеся слоты — квотные: форсируем выбор из квоты.
+    if (remaining <= quotaLeft) {
+      if (scoutLeft >= remaining) return 'scout';
+      if (rangedLeft >= remaining) return 'ranged';
+      // Оба типа имеют квоты и вместе заполняют остаток.
+      return Math.random() < scoutLeft / quotaLeft ? 'scout' : 'ranged';
+    }
+
+    // Вероятностный выбор пропорционально квоте.
+    const r = Math.random() * remaining;
+    if (r < scoutLeft) return 'scout';
+    if (r < quotaLeft) return 'ranged';
+    return 'chaser';
   }
 
   /** Создание врага с учётом множителей текущей волны и типа. */

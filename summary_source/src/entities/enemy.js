@@ -1,5 +1,6 @@
 import { CONFIG, CANNON_OFFSETS, ENEMY_TYPES } from '../config/config.js';
 import { clamp, angle8 } from '../utils/math.js';
+import { Bullet } from './bullet.js';
 
 export class Enemy {
   /**
@@ -7,7 +8,7 @@ export class Enemy {
    * @param {number} y
    * @param {{maxHp?: number, speed?: number, contactDamage?: number,
    *          attackCooldownDuration?: number, reward?: number,
-   *          type?: 'chaser' | 'scout'}} [opts]
+   *          type?: 'chaser' | 'scout' | 'ranged'}} [opts]
    */
   constructor(x, y, opts = {}) {
     this.type = opts.type ?? 'chaser';
@@ -22,7 +23,11 @@ export class Enemy {
     this.hp = this.maxHp;
     this.hitFlash = 0;
 
-    this.contactDamage = Math.round((opts.contactDamage ?? 10) * typeDef.contactDamageMult);
+    // Базовый (волновой) контактный урон до тип-множителя.
+    // Нужен ranged-врагу: урон снаряда считается от базы, а не от
+    // уже ослабленного контактного (contactDamageMult = 0.7).
+    this.baseContactDamage = opts.contactDamage ?? 10;
+    this.contactDamage = Math.round(this.baseContactDamage * typeDef.contactDamageMult);
     this.attackCooldown = 0;
     this.attackCooldownDuration = (opts.attackCooldownDuration ?? 0.5) * typeDef.attackCooldownMult;
 
@@ -34,8 +39,8 @@ export class Enemy {
     this.moving = false;
     this.bobPhase = 0;
 
-    // Фаза «змейки» для scout. Инициализируется случайно, чтобы
-    // несколько разведчиков не колебались синхронно.
+    // Фаза «змейки» для scout и стрейфа для ranged. Инициализируется
+    // случайно, чтобы несколько врагов не колебались синхронно.
     this.weavePhase = Math.random() * Math.PI * 2;
 
     this.angle = Math.PI;
@@ -66,7 +71,16 @@ export class Enemy {
     this.y = clamp(this.y, minY, maxY);
   }
 
-  update(dt, world, player, effects) {
+  /**
+   * @param {number} dt
+   * @param {{width:number,height:number}} world
+   * @param {Player} player
+   * @param {EffectsManager} [effects]
+   * @param {Bullet[]} [bullets] — массив снарядов игры (для ranged-стрельбы).
+   *        Передаётся из Game._updateEnemies. Если не передан — ranged
+   *        двигается/стрейфит, но не стреляет (безопасная деградация).
+   */
+  update(dt, world, player, effects, bullets) {
     if (this.hitFlash > 0) {
       this.hitFlash = Math.max(0, this.hitFlash - dt);
     }
@@ -78,10 +92,11 @@ export class Enemy {
 
     this.moving = false;
 
-    // Фаза «змейки» разведчика. Крутится всегда (независимо от движения),
-    // чтобы при возобновлении движения не сбрасывалась в одну и ту же точку.
+    // Фаза колебаний: у scout быстрее (змейка), у ranged медленнее (стрейф).
     if (this.type === 'scout') {
       this.weavePhase += dt * 6;
+    } else if (this.type === 'ranged') {
+      this.weavePhase += dt * 2.5;
     }
 
     if (player && !player.isDead) {
@@ -95,7 +110,9 @@ export class Enemy {
 
         const contactDist = (this.size + player.size) / 2;
 
-        if (dist > contactDist) {
+        if (this.type === 'ranged') {
+          this._updateRangedBehavior(dt, player, dist, dx, dy, contactDist, effects, bullets);
+        } else if (dist > contactDist) {
           let dirX = dx / dist;
           let dirY = dy / dist;
 
@@ -137,6 +154,85 @@ export class Enemy {
     }
 
     this.clampToWorld(world);
+  }
+
+  /**
+   * Поведение ranged-врага:
+   *  - движение: подойти до preferredDistance / отступить при < retreatDistance /
+   *    стрейфить в «коридоре» между ними;
+   *  - стрельба: при готовом attackCooldown и дистанции в [minShootDistance,
+   *    maxShootDistance] — выпустить Bullet(owner='enemy') в сторону игрока;
+   *  - контактная атака: слабая (contactDamageMult 0.7), если игрок вплотную.
+   *
+   * Стрельба и контактная атака делят один attackCooldown — это осознанно:
+   * сразу после выстрела враг не может «наказать» контактом, что даёт
+   * игроку окно для сближения.
+   */
+  _updateRangedBehavior(dt, player, dist, dx, dy, contactDist, effects, bullets) {
+    const typeDef = ENEMY_TYPES.ranged;
+
+    // --- Движение ---
+    if (dist > typeDef.preferredDistance) {
+      // Приближаемся, пока не выйдем на preferredDistance.
+      const step = Math.min(this.speed * dt, dist - typeDef.preferredDistance);
+      this.x += (dx / dist) * step;
+      this.y += (dy / dist) * step;
+      this.moving = true;
+    } else if (dist < typeDef.retreatDistance) {
+      // Слишком близко — отступаем от игрока.
+      const step = Math.min(this.speed * dt, typeDef.retreatDistance - dist);
+      this.x -= (dx / dist) * step;
+      this.y -= (dy / dist) * step;
+      this.moving = true;
+    } else {
+      // «Коридор» [retreatDistance, preferredDistance] — плавный стрейф
+      // перпендикулярно направлению на игрока. Синус по weavePhase даёт
+      // oscillation без резких разворотов.
+      const perpX = -dy / dist;
+      const perpY =  dx / dist;
+      const strafe = Math.sin(this.weavePhase) * 0.5;
+      const step = this.speed * dt * strafe;
+      this.x += perpX * step;
+      this.y += perpY * step;
+      this.moving = true;
+    }
+
+    // --- Стрельба ---
+    if (this.attackCooldown <= 0 &&
+        dist >= typeDef.minShootDistance &&
+        dist <= typeDef.maxShootDistance &&
+        bullets) {
+      // Небольшой разброс, чтобы очередь не была идеально точной.
+      const spread = (Math.random() - 0.5) * 0.12;
+      const a = this.angle + spread;
+      const vx = Math.cos(a) * typeDef.projectileSpeed;
+      const vy = Math.sin(a) * typeDef.projectileSpeed;
+
+      // Урон снаряда — от базового волнового contactDamage, не от
+      // ослабленного контактного (см. baseContactDamage в конструкторе).
+      const dmg = Math.max(1, Math.round(this.baseContactDamage * typeDef.projectileDamageMult));
+
+      // Снаряд вылетает из «пушки» врага (по направлению facing8).
+      const c = CANNON_OFFSETS[this.facing8];
+      const bx = this.x + c.x;
+      const by = this.y + c.y;
+
+      bullets.push(new Bullet(
+        bx, by, vx, vy, dmg, 'enemy',
+        typeDef.projectileLife, typeDef.projectileSize, typeDef.projectileColor
+      ));
+
+      this.attackCooldown = this.attackCooldownDuration;
+    }
+
+    // --- Контактная атака (слабая) ---
+    if (dist <= contactDist && this.attackCooldown <= 0) {
+      const dealt = player.takeDamage(this.contactDamage);
+      if (dealt && effects) {
+        effects.spawnPlayerHit(player.x, player.y, this.angle + Math.PI);
+      }
+      this.attackCooldown = this.attackCooldownDuration;
+    }
   }
 
   render(ctx) {
