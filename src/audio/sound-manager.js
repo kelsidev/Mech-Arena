@@ -112,6 +112,19 @@ export class SoundManager {
     this._playNoise(t, 0.03, 0.15, 'highpass', 2500, 2500);
   }
 
+  /** Электрический разряд: короткий высокочастотный треск. */
+  playZap() {
+    if (!this.enabled) return;
+    this.init();
+    if (!this.ctx) return;
+    this._resume();
+    const t = this.ctx.currentTime;
+
+    this._playTone(t, 'sawtooth', 1800, 400, 0.08, 0.22);
+    this._playTone(t, 'square', 1200, 300, 0.06, 0.15);
+    this._playNoise(t, 0.06, 0.2, 'highpass', 3000, 2000);
+  }
+
   playExplosion() {
     if (!this.enabled) return;
     this.init();

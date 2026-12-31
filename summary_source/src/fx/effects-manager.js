@@ -78,6 +78,73 @@ export class EffectsManager {
     });
   }
 
+  /**
+   * Ломаная электрическая дуга между двумя точками.
+   * Рисуется как цепочка светящихся частиц с джиттером + редкие ветви.
+   */
+  spawnLightning(x1, y1, x2, y2, color = '#8ce8ff') {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 1) return;
+
+    const steps = Math.max(4, Math.min(16, Math.floor(dist / 8)));
+    const nx = -dy / dist;
+    const ny = dx / dist;
+
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const jitter = (i === 0 || i === steps) ? 0 : (Math.random() - 0.5) * 10;
+      const px = x1 + dx * t + nx * jitter;
+      const py = y1 + dy * t + ny * jitter;
+
+      this._addParticle(px, py, {
+        vx: 0, vy: 0,
+        life: 0.10 + Math.random() * 0.08,
+        size: 2,
+        color,
+        shrink: true,
+        glow: true,
+      });
+
+      // Ветвящиеся разряды
+      if (i > 0 && i < steps && Math.random() < 0.25) {
+        const blen = 6 + Math.random() * 14;
+        const bang = Math.random() * Math.PI * 2;
+        this._addParticle(
+          px + Math.cos(bang) * blen,
+          py + Math.sin(bang) * blen,
+          {
+            vx: 0, vy: 0,
+            life: 0.06 + Math.random() * 0.06,
+            size: 1,
+            color: '#ffffff',
+            shrink: true,
+            glow: true,
+          }
+        );
+      }
+    }
+
+    // Яркие вспышки на концах
+    this._addParticle(x1, y1, {
+      vx: 0, vy: 0,
+      life: 0.08,
+      size: 5,
+      color: '#ffffff',
+      shrink: true,
+      glow: true,
+    });
+    this._addParticle(x2, y2, {
+      vx: 0, vy: 0,
+      life: 0.12,
+      size: 5,
+      color: '#ffffff',
+      shrink: true,
+      glow: true,
+    });
+  }
+
   spawnExplosion(x, y, scale = 1) {
     const debrisCount = Math.round(12 * scale);
     for (let i = 0; i < debrisCount; i++) {

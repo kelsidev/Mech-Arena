@@ -92,6 +92,20 @@ export const ITEMS = {
       { target: 'weapon.damage', op: 'mult', value: 0.90 },
     ],
   },
+  // === Оружие: электрический модуль ===
+  // Отличие от Electric Core: работает как weaponMod (слот оружия),
+  // даёт цепную молнию от выстрелов и — главное — многоцелевые прыжки.
+  electric_module: {
+    id: 'electric_module', name: 'Electric Module',
+    desc: 'Цепная молния от выстрелов: +10% шанс, +5 урона, +40 радиус, +1 прыжок',
+    rarity: 'rare', type: 'weaponMod', maxStacks: 2,
+    modifiers: [
+      { target: 'weapon.chainChance', op: 'add', value: 0.10 },
+      { target: 'weapon.chainDamage', op: 'add', value: 5 },
+      { target: 'weapon.chainRadius', op: 'add', value: 40 },
+      { target: 'weapon.chainJumps',  op: 'add', value: 1 },
+    ],
+  },
 
   // === Двигатель: скорость ===
   turbo_engine: {

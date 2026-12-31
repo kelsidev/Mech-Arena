@@ -26,6 +26,8 @@ import { EquipmentSystem, SLOT_DEFINITIONS } from '../systems/equipment-system.j
 const SHIELD_REGEN_INTERVAL = 8; // сек между восстановлениями щита
 const MAX_EXPLOSION_CHAIN = 5;   // предохранитель от бесконечной цепной реакции
 const CHAIN_TARGET_COOLDOWN = 0.2; // сек — один враг не получает молнию чаще
+const CHAIN_DAMAGE_FALLOFF = 0.75; // множитель урона на каждом следующем прыжке
+const CHAIN_RADIUS_FALLOFF = 0.85; // множитель радиуса на каждом следующем прыжке
 
 export class Game {
   constructor(screen, input, sound) {
@@ -133,6 +135,7 @@ export class Game {
       chainChance: 0,
       chainDamage: 0,
       chainRadius: 0,
+      chainJumps: 0,
       explosiveDamage: 0,
       explosiveRadius: 0,
       droneCount: 0,
@@ -163,6 +166,10 @@ export class Game {
         explosive:       !!def.explosive,
         explosionRadius: def.explosionRadius ?? 0,
         explosionDamage: def.explosionDamage ?? 0,
+        chainChance:     def.chainChance ?? 0,
+        chainDamage:     def.chainDamage ?? 0,
+        chainRadius:     def.chainRadius ?? 0,
+        chainJumps:      def.chainJumps ?? 0,
       };
       const mods = this.itemSystem.getModifiers(key, equippedIds);
       const resolved = this.modifierSystem.resolve({ weapon: base }, mods).weapon;
@@ -366,7 +373,11 @@ export class Game {
     this._pendingExplosions.length = 0;
   }
 
-  _chainLightning(source, damage, radius) {
+  /**
+   * Цепная молния от source к ближайшему врагу в радиусе.
+   * Поддерживает многоцелевые прыжки (jumps) с затуханием урона/радиуса.
+   */
+  _chainLightning(source, damage, radius, jumps = 0) {
     const now = this.runTime;
 
     let best = null;
@@ -384,11 +395,25 @@ export class Game {
 
     best._chainCooldownUntil = now + CHAIN_TARGET_COOLDOWN;
     best.takeDamage(damage);
+
+    // Визуал + звук разряда
+    this.effects.spawnLightning(source.x, source.y, best.x, best.y);
     this.effects.spawnHitSpark(best.x, best.y, Math.atan2(best.y - source.y, best.x - source.x));
+    this.sound.playZap();
 
     if (best.isDead) {
       this.effects.spawnExplosion(best.x, best.y, 1);
       this.sound.playExplosion();
+    }
+
+    // Многоцелевой прыжок: молния бьёт дальше с затуханием
+    if (jumps > 0) {
+      this._chainLightning(
+        best,
+        damage * CHAIN_DAMAGE_FALLOFF,
+        radius * CHAIN_RADIUS_FALLOFF,
+        jumps - 1
+      );
     }
   }
 
@@ -882,9 +907,16 @@ export class Game {
 
             this.sound.playHit();
 
-            if (this.player.chainChance > 0 &&
-                Math.random() < this.player.chainChance) {
-              this._chainLightning(e, this.player.chainDamage, this.player.chainRadius);
+            // Цепная молния: player-level (Electric Core) + weapon-level
+            // (Electric Module). Шансы складываются, урон суммируется,
+            // радиус — максимум из двух, прыжки — сумма.
+            const wStats = this.weaponStats[this.currentWeaponKey] || {};
+            const chainChance = (this.player.chainChance || 0) + (wStats.chainChance || 0);
+            if (chainChance > 0 && Math.random() < chainChance) {
+              const chainDamage = (this.player.chainDamage || 0) + (wStats.chainDamage || 0);
+              const chainRadius = Math.max(this.player.chainRadius || 0, wStats.chainRadius || 0);
+              const chainJumps  = (this.player.chainJumps  || 0) + (wStats.chainJumps  || 0);
+              this._chainLightning(e, chainDamage, chainRadius, chainJumps);
             }
 
             if (e.isDead) {

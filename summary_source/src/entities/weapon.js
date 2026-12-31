@@ -27,6 +27,12 @@ export class Weapon {
     this.explosionRadius = config.explosionRadius || 0;
     this.explosionDamage = config.explosionDamage || 0;
 
+    // Электрический модуль (цепная молния от выстрелов)
+    this.chainChance = config.chainChance || 0;
+    this.chainDamage = config.chainDamage || 0;
+    this.chainRadius = config.chainRadius || 0;
+    this.chainJumps  = config.chainJumps  || 0;
+
     this.cooldown = 0;
   }
 
@@ -60,6 +66,12 @@ export class Weapon {
     this.explosive       = !!stats.explosive;
     this.explosionRadius = Math.max(0, stats.explosionRadius ?? this.explosionRadius);
     this.explosionDamage = Math.max(0, stats.explosionDamage ?? this.explosionDamage);
+
+    // Электрический модуль
+    this.chainChance = Math.max(0, stats.chainChance ?? this.chainChance);
+    this.chainDamage = Math.max(0, stats.chainDamage ?? this.chainDamage);
+    this.chainRadius = Math.max(0, stats.chainRadius ?? this.chainRadius);
+    this.chainJumps  = Math.max(0, Math.round(stats.chainJumps ?? this.chainJumps));
 
     if (this.magazineSize !== prevMagazine) {
       this.ammo = Math.min(this.ammo, this.magazineSize);
