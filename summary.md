@@ -1,6 +1,6 @@
 # Контекст проекта `Mech Arena`
 
-_Сгенерировано: 2026-12-31 13:13:15_
+_Сгенерировано: 2026-12-31 13:26:00_
 _Корневая папка: `D:\Новая папка\gamedev\Mech Arena`_
 
 > Описания файлов приблизительные и предназначены для предварительного выбора модулей. Это не замена чтению исходного кода.
@@ -28,19 +28,19 @@ Mech Arena/
 │   │   ├── items.js (7.3 KB)
 │   │   ├── spawn-points.js (1015.0 B)
 │   │   ├── waves.js (4.0 KB)
-│   │   └── weapons.js (1.6 KB)
+│   │   └── weapons.js (2.4 KB)
 │   ├── entities/
-│   │   ├── bullet.js (1.7 KB)
+│   │   ├── bullet.js (2.0 KB)
 │   │   ├── enemy.js (4.8 KB)
 │   │   ├── item-pickup.js (1.9 KB)
 │   │   ├── player.js (5.6 KB)
-│   │   └── weapon.js (4.7 KB)
+│   │   └── weapon.js (5.3 KB)
 │   ├── fx/
 │   │   ├── effects-manager.js (6.5 KB)
 │   │   ├── particle.js (1.3 KB)
 │   │   └── shockwave.js (727.0 B)
 │   ├── game/
-│   │   ├── game.js (27.6 KB)
+│   │   ├── game.js (29.1 KB)
 │   │   ├── spawn-manager.js (7.5 KB)
 │   │   └── wave-manager.js (10.4 KB)
 │   ├── input/
@@ -74,19 +74,19 @@ Mech Arena/
 │   │   │   ├── items.js (7.3 KB)
 │   │   │   ├── spawn-points.js (1015.0 B)
 │   │   │   ├── waves.js (4.0 KB)
-│   │   │   └── weapons.js (1.6 KB)
+│   │   │   └── weapons.js (2.4 KB)
 │   │   ├── entities/
-│   │   │   ├── bullet.js (1.7 KB)
+│   │   │   ├── bullet.js (2.0 KB)
 │   │   │   ├── enemy.js (4.8 KB)
 │   │   │   ├── item-pickup.js (1.9 KB)
 │   │   │   ├── player.js (5.6 KB)
-│   │   │   └── weapon.js (4.7 KB)
+│   │   │   └── weapon.js (5.3 KB)
 │   │   ├── fx/
 │   │   │   ├── effects-manager.js (6.5 KB)
 │   │   │   ├── particle.js (1.3 KB)
 │   │   │   └── shockwave.js (727.0 B)
 │   │   ├── game/
-│   │   │   ├── game.js (27.6 KB)
+│   │   │   ├── game.js (29.1 KB)
 │   │   │   ├── spawn-manager.js (7.5 KB)
 │   │   │   └── wave-manager.js (10.4 KB)
 │   │   ├── input/
@@ -185,14 +185,14 @@ Mech Arena/
 ### `src/config/weapons.js`
 - **Назначение:** Настройки и конфигурация проекта.
 - **Основание:** эвристика по имени и расположению
-- **Размер:** 1.6 KB; строк: 65
+- **Размер:** 2.4 KB; строк: 83
 - **Обнаруженные функции/классы:** `WEAPONS`
 - **Локальные зависимости:** `src/config/config.js`
 
 ### `src/entities/bullet.js`
 - **Назначение:** Логика пуль или других боевых снарядов.
 - **Основание:** эвристика по имени и расположению
-- **Размер:** 1.7 KB; строк: 66
+- **Размер:** 2.0 KB; строк: 71
 - **Обнаруженные функции/классы:** `Bullet`
 - **Локальные зависимости:** `src/config/config.js`
 
@@ -220,7 +220,7 @@ Mech Arena/
 ### `src/entities/weapon.js`
 - **Назначение:** Оружие, его параметры и поведение.
 - **Основание:** эвристика по имени и расположению
-- **Размер:** 4.7 KB; строк: 134
+- **Размер:** 5.3 KB; строк: 149
 - **Обнаруженные функции/классы:** `Weapon`
 - **Локальные зависимости:** `src/entities/bullet.js`
 
@@ -246,7 +246,7 @@ Mech Arena/
 ### `src/game/game.js`
 - **Назначение:** Игровая логика или управление игровым процессом.
 - **Основание:** эвристика по имени и расположению
-- **Размер:** 27.6 KB; строк: 901
+- **Размер:** 29.1 KB; строк: 943
 - **Обнаруженные функции/классы:** `Game`
 - **Локальные зависимости:** `src/config/config.js`, `src/config/weapons.js`, `src/config/items.js`, `src/utils/math.js`, `src/utils/ui-layout.js`, `src/entities/player.js`, `src/entities/weapon.js`, `src/entities/item-pickup.js`, `src/fx/effects-manager.js`, `src/render/arena-renderer.js`, `src/render/hud-renderer.js`, `src/game/spawn-manager.js`, `src/game/wave-manager.js`, `src/systems/modifier-system.js`, `src/systems/item-system.js`, `src/systems/parts-pool.js`, `src/systems/equipment-system.js`
 
@@ -361,16 +361,16 @@ Mech Arena/
 | `src/config/items.js` | 7.3 KB | 168 | `e01a11b4da2a` |
 | `src/config/spawn-points.js` | 1015.0 B | 21 | `2c25da8f3b29` |
 | `src/config/waves.js` | 4.0 KB | 79 | `43e1f18cd255` |
-| `src/config/weapons.js` | 1.6 KB | 65 | `c0d64982f5a0` |
-| `src/entities/bullet.js` | 1.7 KB | 66 | `9ec55d78828a` |
+| `src/config/weapons.js` | 2.4 KB | 83 | `84d982d67d5b` |
+| `src/entities/bullet.js` | 2.0 KB | 71 | `2ce730af8ffb` |
 | `src/entities/enemy.js` | 4.8 KB | 169 | `61f8d852bbd0` |
 | `src/entities/item-pickup.js` | 1.9 KB | 61 | `0f9e1428e303` |
 | `src/entities/player.js` | 5.6 KB | 188 | `4ee9d1fca783` |
-| `src/entities/weapon.js` | 4.7 KB | 134 | `256f5d5dbb50` |
+| `src/entities/weapon.js` | 5.3 KB | 149 | `db1f61f99205` |
 | `src/fx/effects-manager.js` | 6.5 KB | 228 | `f6cc91df86db` |
 | `src/fx/particle.js` | 1.3 KB | 50 | `3a868287d96a` |
 | `src/fx/shockwave.js` | 727.0 B | 28 | `67ee7e7e1a65` |
-| `src/game/game.js` | 27.6 KB | 901 | `4a55de30547d` |
+| `src/game/game.js` | 29.1 KB | 943 | `5b0108317185` |
 | `src/game/spawn-manager.js` | 7.5 KB | 209 | `4102ec94b805` |
 | `src/game/wave-manager.js` | 10.4 KB | 249 | `fef9228b88a4` |
 | `src/input/input-manager.js` | 5.3 KB | 192 | `151e7c16b6a3` |
@@ -390,7 +390,7 @@ Mech Arena/
 
 - Папка со снимком: `D:\Новая папка\gamedev\Mech Arena\summary_source`
 - Успешно скопировано файлов: **35 из 35**
-- Общий размер снимка: **173.6 KB**
+- Общий размер снимка: **176.7 KB**
 - Исходники копируются без программного обрезания.
 
 ## 6. Инструкция для AI-ассистента

@@ -16,6 +16,11 @@ export class Bullet {
     this.pierce = !!opts.pierce;
     this.pierceCount = opts.pierceCount || 0;
     this.hitTargets = new Set();
+
+    // Взрывной снаряд (ракетница). Обработка взрыва — в Game._killBullet.
+    this.explosive = !!opts.explosive;
+    this.explosionRadius = opts.explosionRadius || 0;
+    this.explosionDamage = opts.explosionDamage || 0;
   }
 
   update(dt, world) {

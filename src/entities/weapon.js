@@ -22,6 +22,11 @@ export class Weapon {
     this.pierce = !!config.pierce;
     this.pierceCount = config.pierceCount || 0;
 
+    // Взрывной снаряд
+    this.explosive = !!config.explosive;
+    this.explosionRadius = config.explosionRadius || 0;
+    this.explosionDamage = config.explosionDamage || 0;
+
     this.cooldown = 0;
   }
 
@@ -51,6 +56,10 @@ export class Weapon {
     this.reloadTime   = Math.max(0.1, stats.reloadTime ?? this.reloadTime);
     this.pierce       = !!stats.pierce;
     this.pierceCount  = stats.pierceCount ?? this.pierceCount;
+
+    this.explosive       = !!stats.explosive;
+    this.explosionRadius = Math.max(0, stats.explosionRadius ?? this.explosionRadius);
+    this.explosionDamage = Math.max(0, stats.explosionDamage ?? this.explosionDamage);
 
     if (this.magazineSize !== prevMagazine) {
       this.ammo = Math.min(this.ammo, this.magazineSize);
@@ -121,7 +130,13 @@ export class Weapon {
         this.bulletLife,
         this.bulletSize,
         this.color,
-        { pierce: this.pierce, pierceCount: this.pierceCount }
+        {
+          pierce: this.pierce,
+          pierceCount: this.pierceCount,
+          explosive: this.explosive,
+          explosionRadius: this.explosionRadius,
+          explosionDamage: this.explosionDamage,
+        }
       ));
     }
 

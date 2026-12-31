@@ -62,4 +62,22 @@ export const WEAPONS = {
     pierce: true,
     pierceCount: 999,
   },
+  // Ракетница — медленный снаряд, взрывается при попадании (прямой урон + AoE).
+  rocketLauncher: {
+    name: 'Rocket Launcher',
+    fireRate: 1.5,
+    damage: 25,               // прямой урон по цели попадания
+    bulletSpeed: 260,
+    spread: 0.04,
+    pellets: 1,
+    bulletLife: 1.2,
+    bulletSize: 4,
+    color: '#ff8844',
+    muzzleOffset: CONFIG.weaponMuzzleOffset,
+    magazineSize: 4,
+    reloadTime: 2.5,
+    explosive: true,
+    explosionRadius: 48,      // px — радиус поражения
+    explosionDamage: 35,      // урон всем в радиусе (включая цель попадания)
+  },
 };

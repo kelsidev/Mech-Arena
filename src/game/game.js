@@ -41,12 +41,15 @@ export class Game {
     this.camera = { x: 0, y: 0 };
 
     this.weapons = {
-      machineGun: new Weapon(WEAPONS.machineGun),
-      heavyMG:    new Weapon(WEAPONS.heavyMG),
-      shotgun:    new Weapon(WEAPONS.shotgun),
-      laser:      new Weapon(WEAPONS.laser),
+      machineGun:     new Weapon(WEAPONS.machineGun),
+      heavyMG:        new Weapon(WEAPONS.heavyMG),
+      shotgun:        new Weapon(WEAPONS.shotgun),
+      laser:          new Weapon(WEAPONS.laser),
+      rocketLauncher: new Weapon(WEAPONS.rocketLauncher),
     };
-    this.weaponOrder = ['machineGun', 'heavyMG', 'shotgun', 'laser'];
+    this.weaponOrder = [
+      'machineGun', 'heavyMG', 'shotgun', 'laser', 'rocketLauncher',
+    ];
     this.currentWeaponKey = 'machineGun';
 
     this._registerWeaponSlotButtons();
@@ -134,21 +137,25 @@ export class Game {
     // --- Оружие (общие моды + моды для конкретного ствола) ---
     this.weaponStats = {};
     for (const key of this.weaponOrder) {
+      const def = WEAPONS[key];
       const base = {
-        name:         WEAPONS[key].name,
-        fireRate:     WEAPONS[key].fireRate,
-        damage:       WEAPONS[key].damage,
-        bulletSpeed:  WEAPONS[key].bulletSpeed,
-        spread:       WEAPONS[key].spread ?? 0,
-        pellets:      WEAPONS[key].pellets ?? 1,
-        bulletLife:   WEAPONS[key].bulletLife ?? 1.0,
-        bulletSize:   WEAPONS[key].bulletSize ?? 3,
-        color:        WEAPONS[key].color ?? '#ffdd55',
-        muzzleOffset: WEAPONS[key].muzzleOffset ?? CONFIG.weaponMuzzleOffset,
-        magazineSize: WEAPONS[key].magazineSize ?? 30,
-        reloadTime:   WEAPONS[key].reloadTime ?? 1.5,
-        pierce:       !!WEAPONS[key].pierce,
-        pierceCount:  WEAPONS[key].pierceCount ?? 0,
+        name:            def.name,
+        fireRate:        def.fireRate,
+        damage:          def.damage,
+        bulletSpeed:     def.bulletSpeed,
+        spread:          def.spread ?? 0,
+        pellets:         def.pellets ?? 1,
+        bulletLife:      def.bulletLife ?? 1.0,
+        bulletSize:      def.bulletSize ?? 3,
+        color:           def.color ?? '#ffdd55',
+        muzzleOffset:    def.muzzleOffset ?? CONFIG.weaponMuzzleOffset,
+        magazineSize:    def.magazineSize ?? 30,
+        reloadTime:      def.reloadTime ?? 1.5,
+        pierce:          !!def.pierce,
+        pierceCount:     def.pierceCount ?? 0,
+        explosive:       !!def.explosive,
+        explosionRadius: def.explosionRadius ?? 0,
+        explosionDamage: def.explosionDamage ?? 0,
       };
       const mods = this.itemSystem.getModifiers(key, equippedIds);
       const resolved = this.modifierSystem.resolve({ weapon: base }, mods).weapon;
@@ -390,6 +397,41 @@ export class Game {
     this.itemPickups.push(new ItemPickup(enemy.x, enemy.y, picked.id));
   }
 
+  // === Взрывы снарядов ===
+
+  /**
+   * Применить взрыв в точке: урон всем врагам в радиусе + эффекты/звук.
+   * Не использует очередь _pendingExplosions (она — для Explosive Core
+   * с цепной обработкой). Взрыв ракеты — прямой.
+   */
+  _applyExplosionAt(x, y, radius, damage) {
+    if (radius <= 0 || damage <= 0) return;
+
+    this.effects.spawnExplosion(x, y, 1);
+    this.sound.playExplosion();
+
+    for (const e of this.enemies) {
+      if (e.isDead) continue;
+      const dist = Math.hypot(e.x - x, e.y - y);
+      if (dist <= radius + e.size / 2) {
+        e.takeDamage(damage);
+        this.effects.spawnHitSpark(e.x, e.y, Math.atan2(e.y - y, e.x - x));
+      }
+    }
+  }
+
+  /**
+   * «Убить» пулю: убрать из массива и, если она взрывная — взорвать.
+   * Единая точка выхода пули из игры (стена/истечение/попадание).
+   */
+  _killBullet(b, index) {
+    if (b.owner === 'player' && b.explosive) {
+      this._applyExplosionAt(b.x, b.y, b.explosionRadius, b.explosionDamage);
+    }
+    b.alive = false;
+    this.bullets.splice(index, 1);
+  }
+
   // === Управление оружием ===
 
   _registerWeaponSlotButtons() {
@@ -473,6 +515,7 @@ export class Game {
     if (this.input.wasPressed('Digit2')) this.switchWeapon('heavyMG');
     if (this.input.wasPressed('Digit3')) this.switchWeapon('shotgun');
     if (this.input.wasPressed('Digit4')) this.switchWeapon('laser');
+    if (this.input.wasPressed('Digit5')) this.switchWeapon('rocketLauncher');
     if (this.input.wasPressed('KeyQ') || this.input.wasPressed('Tab')) {
       this.cycleWeapon();
     }
@@ -752,7 +795,7 @@ export class Game {
       const b = this.bullets[i];
       b.update(dt, this.world);
       if (!b.alive) {
-        this.bullets.splice(i, 1);
+        this._killBullet(b, i);
         continue;
       }
 
@@ -791,8 +834,7 @@ export class Game {
         }
 
         if (destroyed) {
-          b.alive = false;
-          this.bullets.splice(i, 1);
+          this._killBullet(b, i);
         }
       }
     }
