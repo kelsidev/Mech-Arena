@@ -147,4 +147,19 @@ export class SoundManager {
     this._playNoise(t, 0.25, 0.45, 'highpass', 1600, 600);
     this._playTone(t + 0.12, 'sine', 55, 20, 0.6, 0.5);
   }
+
+  /** Короткая победная фанфара: C5 E5 G5 C6 + финальный подъём. */
+  playVictory() {
+    if (!this.enabled) return;
+    this.init();
+    if (!this.ctx) return;
+    this._resume();
+    const t = this.ctx.currentTime;
+
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((f, i) => {
+      this._playTone(t + i * 0.12, 'triangle', f, f, 0.18, 0.25);
+    });
+    this._playTone(t + notes.length * 0.12, 'sine', 1046.5, 1568, 0.5, 0.3);
+  }
 }

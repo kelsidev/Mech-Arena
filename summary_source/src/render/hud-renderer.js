@@ -15,7 +15,11 @@ export class HudRenderer {
     this._renderWeaponBar(ctx);
     this._renderWeaponStats(ctx);
     this._renderJoystick(ctx);
-    this._renderWaveBanner(ctx);
+    if (this.game.waveManager?.isComplete) {
+      this._renderVictoryOverlay(ctx);
+    } else {
+      this._renderWaveBanner(ctx);
+    }
     if (this.game.player.isDead) this._renderDeathOverlay(ctx);
   }
 
@@ -102,8 +106,8 @@ export class HudRenderer {
   }
 
   /**
-   * Центральный баннер для состояний INITIAL_DELAY / INTERMISSION / VICTORY.
-   * В SPAWNING / ACTIVE баннер не рисуется.
+   * Центральный баннер для состояний INITIAL_DELAY / INTERMISSION.
+   * В SPAWNING / ACTIVE / VICTORY баннер не рисуется (для VICTORY — отдельный оверлей).
    */
   _renderWaveBanner(ctx) {
     const wm = this.game.waveManager;
@@ -140,10 +144,6 @@ export class HudRenderer {
       const pauseTotal = currentDef?.pauseAfter ?? CONFIG.waveIntermission;
       showProgress = true;
       progress = pauseTotal > 0 ? 1 - t / pauseTotal : 1;
-    } else if (state === WAVE_STATE.VICTORY) {
-      title = 'ПОБЕДА';
-      sub = 'Все волны пройдены!';
-      color = '#4ec36b';
     } else {
       return;
     }
@@ -362,6 +362,7 @@ export class HudRenderer {
 
   _renderJoystick(ctx) {
     const g = this.game;
+    if (g.waveManager?.isComplete) return;
     const moveJoy = g.input.getJoystick();
     if (moveJoy) this._drawJoystick(ctx, moveJoy, 'rgba(232, 180, 74, 0.6)', '#e8b44a');
     const aimJoy = g.input.getAimJoystick();
@@ -384,6 +385,88 @@ export class HudRenderer {
     ctx.strokeStyle = strokeColor;
     ctx.lineWidth = 2;
     ctx.stroke();
+  }
+
+  /**
+   * Экран победы: заголовок, статистика забега и «кнопка» нового забега.
+   * Появляется вместо баннера волн, когда WaveManager в состоянии VICTORY.
+   */
+  _renderVictoryOverlay(ctx) {
+    const g = this.game;
+    const cx = CONFIG.baseWidth / 2;
+    const cy = CONFIG.baseHeight / 2;
+
+    // Затемнение всего экрана.
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+    ctx.fillRect(0, 0, CONFIG.baseWidth, CONFIG.baseHeight);
+
+    const w = 280;
+    const h = 150;
+    const x = cx - w / 2;
+    const y = cy - h / 2;
+
+    ctx.fillStyle = 'rgba(15, 20, 15, 0.92)';
+    ctx.fillRect(x, y, w, h);
+
+    ctx.strokeStyle = '#4ec36b';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+
+    // Заголовок.
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#4ec36b';
+    ctx.font = 'bold 22px monospace';
+    ctx.fillText('ПОБЕДА', cx, y + 28);
+
+    ctx.fillStyle = '#cfd3dc';
+    ctx.font = '9px monospace';
+    ctx.fillText('Все волны пройдены!', cx, y + 48);
+
+    // Статистика забега.
+    const stats = [
+      ['Время забега', `${g.runTime.toFixed(1)} с`],
+      ['Уничтожено врагов', String(g.kills)],
+      ['Металлолом', String(g.scrap)],
+    ];
+    ctx.font = '9px monospace';
+    let sy = y + 70;
+    for (const [label, value] of stats) {
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#8a90a0';
+      ctx.fillText(label, x + 24, sy);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#fff6d0';
+      ctx.fillText(value, x + w - 24, sy);
+      sy += 14;
+    }
+
+    // Кнопка/подсказка перезапуска.
+    const btnW = 200;
+    const btnH = 24;
+    const btnX = cx - btnW / 2;
+    const btnY = y + h - 40;
+    const ready = g.victoryTimer >= CONFIG.victoryRestartDelay;
+
+    ctx.fillStyle = ready ? 'rgba(78, 195, 107, 0.20)' : 'rgba(255, 255, 255, 0.06)';
+    ctx.fillRect(btnX, btnY, btnW, btnH);
+
+    ctx.strokeStyle = ready ? '#4ec36b' : '#3d4653';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(btnX + 0.5, btnY + 0.5, btnW - 1, btnH - 1);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 9px monospace';
+    ctx.fillStyle = ready ? '#4ec36b' : '#5a5f6a';
+    ctx.fillText('НОВЫЙ ЗАБЕГ', cx, btnY + btnH / 2);
+
+    ctx.font = '7px monospace';
+    ctx.fillStyle = '#8a90a0';
+    ctx.fillText('ENTER / SPACE / КЛИК', cx, btnY + btnH + 12);
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
   }
 
   _renderDeathOverlay(ctx) {

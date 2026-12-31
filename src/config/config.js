@@ -36,6 +36,9 @@ export const CONFIG = {
   // Смерть
   respawnDelay: 1.5,
 
+  // Финал забега
+  victoryRestartDelay: 0.8,         // сек — задержка перед возможностью перезапуска после победы
+
   // Джойстик
   joystickRadius: 44,
   joystickKnobRadius: 18,

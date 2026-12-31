@@ -59,6 +59,12 @@ export class Game {
 
     this.deathTimer = 0;
 
+    // Финал забега (победа).
+    this.victoryTimer = 0;
+    this._victoryFireLatch = false;
+    this.runTime = 0;
+    this.kills = 0;
+
     this.lastTime = performance.now();
     this.raf = this.raf.bind(this);
     requestAnimationFrame(this.raf);
@@ -108,6 +114,16 @@ export class Game {
   }
 
   update(dt) {
+    // Забег завершён (победа): замораживаем геймплей и ждём перезапуска.
+    if (this.waveManager.isComplete) {
+      this._updateVictory(dt);
+      this.effects.update(dt);
+      this.input.endFrame();
+      return;
+    }
+
+    this.runTime += dt;
+
     const playerHpBefore = this.player.hp;
     const wasPlayerDead = this.player.isDead;
 
@@ -186,6 +202,32 @@ export class Game {
     for (const e of spawned) this.enemies.push(e);
   }
 
+  /**
+   * Обновление состояния победы: ждём, пока игрок нажмёт «Новый забег».
+   * Не двигает игрока/врагов/пули — только считает таймер и слушает ввод.
+   */
+  _updateVictory(dt) {
+    this.victoryTimer += dt;
+
+    // Любой активный ввод указателя (огонь или джойстик движения) считаем «тапом».
+    const pointerActive = this.input.isFiring() || !!this.input.getJoystick();
+    if (!pointerActive) this._victoryFireLatch = false;
+
+    if (this.victoryTimer < CONFIG.victoryRestartDelay) return;
+
+    const keyboardRestart =
+      this.input.wasPressed('Enter') ||
+      this.input.wasPressed('Space') ||
+      this.input.wasPressed('KeyP');
+
+    const pointerRestart = pointerActive && !this._victoryFireLatch;
+
+    if (keyboardRestart || pointerRestart) {
+      this._victoryFireLatch = true;
+      this.restartRun();
+    }
+  }
+
   // --- Колбэки WaveManager ---
 
   _onWaveStart(waveNum, def) {
@@ -201,7 +243,10 @@ export class Game {
 
   _onAllWavesComplete() {
     console.log('[Wave] Все волны пройдены — победа!');
-    // TODO: показать экран победы.
+    this.victoryTimer = 0;
+    // Если игрок держит огонь/джойстик в момент победы — это не считается нажатием «Заново».
+    this._victoryFireLatch = this.input.isFiring() || !!this.input.getJoystick();
+    this.sound.playVictory();
   }
 
   _onIntermissionStart(nextWaveNum) {
@@ -320,6 +365,8 @@ export class Game {
     if (!enemy || enemy.rewardClaimed) return;
     enemy.rewardClaimed = true;
 
+    this.kills += 1;
+
     const amount = Math.max(0, enemy.reward ?? CONFIG.enemyReward);
     if (amount > 0) this.scrap += amount;
   }
@@ -432,6 +479,10 @@ export class Game {
     this.deathTimer = 0;
     this.muzzleFlash = 0;
     this.scrap = 0;
+    this.runTime = 0;
+    this.kills = 0;
+    this.victoryTimer = 0;
+    this._victoryFireLatch = false;
 
     // 4. Оружие — полные магазины, без перезарядки, дефолтное в руках.
     for (const w of Object.values(this.weapons)) {
