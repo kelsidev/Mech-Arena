@@ -46,6 +46,14 @@ export const CONFIG = {
 
   // Оружие
   weaponMuzzleOffset: 8,
+
+  // Мины (способность игрока, клавиша F)
+  mineCount: 3,                     // максимум мин в запасе
+  mineRechargeTime: 6.0,            // сек — восстановление одной мины
+  mineArmDelay: 0.5,                // сек — задержка взвода после установки
+  mineTriggerRadius: 40,            // px — радиус срабатывания
+  mineExplosionRadius: 55,          // px — радиус взрыва
+  mineDamage: 30,                   // урон взрыва
 };
 
 // Смещения «пушки» для 8 направлений (используется в Player и Enemy)

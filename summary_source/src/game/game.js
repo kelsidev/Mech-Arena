@@ -12,6 +12,7 @@ import {
 import { Player } from '../entities/player.js';
 import { Weapon } from '../entities/weapon.js';
 import { ItemPickup } from '../entities/item-pickup.js';
+import { Mine } from '../entities/mine.js';
 import { EffectsManager } from '../fx/effects-manager.js';
 import { renderArena } from '../render/arena-renderer.js';
 import { HudRenderer } from '../render/hud-renderer.js';
@@ -73,6 +74,11 @@ export class Game {
     this.muzzleFlash = 0;
 
     this.enemies = [];
+
+    // Мины (способность игрока)
+    this.mines = [];
+    this.minesLeft = CONFIG.mineCount;
+    this.mineRechargeTimer = 0;
 
     // Награда за забег (металлолом).
     this.scrap = 0;
@@ -402,7 +408,7 @@ export class Game {
   /**
    * Применить взрыв в точке: урон всем врагам в радиусе + эффекты/звук.
    * Не использует очередь _pendingExplosions (она — для Explosive Core
-   * с цепной обработкой). Взрыв ракеты — прямой.
+   * с цепной обработкой). Взрыв ракеты/мины — прямой.
    */
   _applyExplosionAt(x, y, radius, damage) {
     if (radius <= 0 || damage <= 0) return;
@@ -430,6 +436,60 @@ export class Game {
     }
     b.alive = false;
     this.bullets.splice(index, 1);
+  }
+
+  // === Мины ===
+
+  /**
+   * Поставить мину в текущей позиции игрока.
+   * @returns {boolean} true, если мина установлена.
+   */
+  _placeMine() {
+    if (this.player.isDead) return false;
+    if (this.minesLeft <= 0) return false;
+
+    this.minesLeft -= 1;
+
+    this.mines.push(new Mine(this.player.x, this.player.y, {
+      triggerRadius:   CONFIG.mineTriggerRadius,
+      explosionRadius: CONFIG.mineExplosionRadius,
+      damage:          CONFIG.mineDamage,
+      armDelay:        CONFIG.mineArmDelay,
+    }));
+
+    return true;
+  }
+
+  /** Обновить мины: взвод, триггер, взрыв. */
+  _updateMines(dt) {
+    for (let i = this.mines.length - 1; i >= 0; i--) {
+      const mine = this.mines[i];
+      const explosion = mine.update(dt, this.enemies);
+
+      if (explosion) {
+        this._applyExplosionAt(
+          explosion.x, explosion.y,
+          explosion.radius, explosion.damage
+        );
+      }
+
+      if (!mine.alive) {
+        this.mines.splice(i, 1);
+      }
+    }
+  }
+
+  /** Восстановление заряда мин: одна мина за mineRechargeTime. */
+  _updateMineRecharge(dt) {
+    if (this.minesLeft >= CONFIG.mineCount) {
+      this.mineRechargeTimer = 0;
+      return;
+    }
+    this.mineRechargeTimer += dt;
+    if (this.mineRechargeTimer >= CONFIG.mineRechargeTime) {
+      this.mineRechargeTimer = 0;
+      this.minesLeft = Math.min(CONFIG.mineCount, this.minesLeft + 1);
+    }
   }
 
   // === Управление оружием ===
@@ -536,7 +596,13 @@ export class Game {
     this.player.setAimAngle(this._computeAimAngle());
     this.player.update(dt, this.input, this.world);
 
+    // Установка мины (клавиша F).
+    if (this.input.wasPressed('KeyF')) {
+      this._placeMine();
+    }
+
     this._updateSpawning(dt);
+    this._updateMines(dt);
     this._updateEnemies(dt);
     this._processExplosions();
     this._resolvePlayerEnemyOverlap();
@@ -544,6 +610,7 @@ export class Game {
     this._updateBullets(dt);
     this._updateItems(dt);
     this._updateItemEffects(dt);
+    this._updateMineRecharge(dt);
 
     if (this.muzzleFlash > 0) {
       this.muzzleFlash = Math.max(0, this.muzzleFlash - dt);
@@ -850,8 +917,12 @@ export class Game {
   restartRun() {
     this.enemies.length = 0;
     this.bullets.length = 0;
+    this.mines.length = 0;
     this.effects.clear();
     this.itemPickups.length = 0;
+
+    this.minesLeft = CONFIG.mineCount;
+    this.mineRechargeTimer = 0;
 
     this.itemSystem.reset();
     this.equipmentSystem.reset();
@@ -903,6 +974,7 @@ export class Game {
     ctx.translate(-camX, -camY);
     renderArena(ctx, camX, camY, viewW, viewH);
     this.spawnManager.render(ctx);
+    this.renderMines(ctx);
     this.renderEnemies(ctx);
     this.player.render(ctx);
     this.renderBullets(ctx);
@@ -912,6 +984,10 @@ export class Game {
     ctx.restore();
 
     this.hud.render(ctx);
+  }
+
+  renderMines(ctx) {
+    for (const mine of this.mines) mine.render(ctx);
   }
 
   renderEnemies(ctx) {
