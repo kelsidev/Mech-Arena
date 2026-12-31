@@ -1,0 +1,158 @@
+// Каталог предметов и модификаторов для Mech Arena.
+// Модификатор: { target, op, value }. target — путь в статах
+// (weapon.* или player.*). op: add | mult | clamp | clampMin | set.
+// Стаки: add умножается на стаки, mult возводится в степень стаков.
+
+export const ITEM_RARITY = {
+  common: { key: 'common', label: 'Обычный',   color: '#8a90a0', border: '#5a5f6a', weight: 60 },
+  rare:   { key: 'rare',   label: 'Редкий',    color: '#4a9de8', border: '#2a6db0', weight: 30 },
+  epic:   { key: 'epic',   label: 'Эпический', color: '#b45fe8', border: '#7a3aa0', weight: 10 },
+};
+
+export const ITEMS = {
+  // === Оружие: скорострельность ===
+  overcharger: {
+    id: 'overcharger', name: 'Overcharger',
+    desc: '+20% скорострельности',
+    rarity: 'common', type: 'weaponMod', maxStacks: 3,
+    modifiers: [{ target: 'weapon.fireRate', op: 'mult', value: 1.20 }],
+  },
+  // === Оружие: магазин ===
+  extended_mag: {
+    id: 'extended_mag', name: 'Extended Mag',
+    desc: '+30% размера магазина',
+    rarity: 'common', type: 'weaponMod', maxStacks: 2,
+    modifiers: [{ target: 'weapon.magazineSize', op: 'mult', value: 1.30 }],
+  },
+  // === Оружие: урон ===
+  armor_piercing: {
+    id: 'armor_piercing', name: 'Armor Piercing',
+    desc: '+25% урона',
+    rarity: 'rare', type: 'weaponMod', maxStacks: 2,
+    modifiers: [{ target: 'weapon.damage', op: 'mult', value: 1.25 }],
+  },
+  hollow_point: {
+    id: 'hollow_point', name: 'Hollow Point',
+    desc: '+40% урона, −15% скорости снаряда',
+    rarity: 'rare', type: 'weaponMod', maxStacks: 1,
+    modifiers: [
+      { target: 'weapon.damage', op: 'mult', value: 1.40 },
+      { target: 'weapon.bulletSpeed', op: 'mult', value: 0.85 },
+    ],
+  },
+  heavy_rounds: {
+    id: 'heavy_rounds', name: 'Heavy Rounds',
+    desc: '+20% урона, −10% скорострельности',
+    rarity: 'common', type: 'weaponMod', maxStacks: 2,
+    modifiers: [
+      { target: 'weapon.damage', op: 'mult', value: 1.20 },
+      { target: 'weapon.fireRate', op: 'mult', value: 0.90 },
+    ],
+  },
+  // === Оружие: разброс / дробь ===
+  scatter_shot: {
+    id: 'scatter_shot', name: 'Scatter Shot',
+    desc: '+2 дробины, +20% разброса',
+    rarity: 'rare', type: 'weaponMod', maxStacks: 1,
+    modifiers: [
+      { target: 'weapon.pellets', op: 'add', value: 2 },
+      { target: 'weapon.spread', op: 'mult', value: 1.20 },
+    ],
+  },
+  // === Оружие: перезарядка ===
+  quick_reload: {
+    id: 'quick_reload', name: 'Quick Reload',
+    desc: '−25% времени перезарядки',
+    rarity: 'common', type: 'weaponMod', maxStacks: 2,
+    modifiers: [{ target: 'weapon.reloadTime', op: 'mult', value: 0.75 }],
+  },
+  // === Оружие: скорость снаряда ===
+  long_barrel: {
+    id: 'long_barrel', name: 'Long Barrel',
+    desc: '+30% скорости снаряда',
+    rarity: 'common', type: 'weaponMod', maxStacks: 2,
+    modifiers: [{ target: 'weapon.bulletSpeed', op: 'mult', value: 1.30 }],
+  },
+  // === Оружие: темп / урон ===
+  rapid_fire: {
+    id: 'rapid_fire', name: 'Rapid Fire',
+    desc: '+25% скорострельности, −10% урона',
+    rarity: 'rare', type: 'weaponMod', maxStacks: 1,
+    modifiers: [
+      { target: 'weapon.fireRate', op: 'mult', value: 1.25 },
+      { target: 'weapon.damage', op: 'mult', value: 0.90 },
+    ],
+  },
+
+  // === Игрок: скорость ===
+  turbo_engine: {
+    id: 'turbo_engine', name: 'Turbo Engine',
+    desc: '+20% скорости передвижения',
+    rarity: 'common', type: 'playerMod', maxStacks: 3,
+    modifiers: [{ target: 'player.speed', op: 'mult', value: 1.20 }],
+  },
+  // === Игрок: HP ===
+  reinforced_plating: {
+    id: 'reinforced_plating', name: 'Reinforced Plating',
+    desc: '+30 к максимальному HP',
+    rarity: 'common', type: 'playerMod', maxStacks: 3,
+    modifiers: [{ target: 'player.maxHp', op: 'add', value: 30 }],
+  },
+  light_frame: {
+    id: 'light_frame', name: 'Light Frame',
+    desc: '+15% скорости, −10% максимального HP',
+    rarity: 'rare', type: 'playerMod', maxStacks: 1,
+    modifiers: [
+      { target: 'player.speed', op: 'mult', value: 1.15 },
+      { target: 'player.maxHp', op: 'mult', value: 0.90 },
+    ],
+  },
+  bulwark: {
+    id: 'bulwark', name: 'Bulwark',
+    desc: '+60 к максимальному HP, −10% скорости',
+    rarity: 'rare', type: 'playerMod', maxStacks: 1,
+    modifiers: [
+      { target: 'player.maxHp', op: 'add', value: 60 },
+      { target: 'player.speed', op: 'mult', value: 0.90 },
+    ],
+  },
+
+  // === Модули поведения (производные статы) ===
+  repair_bot: {
+    id: 'repair_bot', name: 'Repair Bot',
+    desc: 'Восстанавливает 2 HP/с',
+    rarity: 'rare', type: 'module', maxStacks: 2,
+    modifiers: [{ target: 'player.healPerSecond', op: 'add', value: 2 }],
+  },
+  shield_generator: {
+    id: 'shield_generator', name: 'Shield Generator',
+    desc: '+20 щита, восстановление каждые 8 с',
+    rarity: 'rare', type: 'module', maxStacks: 2,
+    modifiers: [{ target: 'player.shieldMax', op: 'add', value: 20 }],
+  },
+  magnet: {
+    id: 'magnet', name: 'Magnet',
+    desc: '+60 к радиусу подбора предметов',
+    rarity: 'common', type: 'module', maxStacks: 2,
+    modifiers: [{ target: 'player.magnetRadius', op: 'add', value: 60 }],
+  },
+  explosive_core: {
+    id: 'explosive_core', name: 'Explosive Core',
+    desc: 'Враги взрываются при смерти: 15 урона, радиус 40',
+    rarity: 'epic', type: 'module', maxStacks: 1,
+    modifiers: [
+      { target: 'player.explosiveDamage', op: 'add', value: 15 },
+      { target: 'player.explosiveRadius', op: 'add', value: 40 },
+    ],
+  },
+  electric_core: {
+    id: 'electric_core', name: 'Electric Core',
+    desc: '15% шанс цепной молнии: 8 урона, радиус 60',
+    rarity: 'epic', type: 'module', maxStacks: 1,
+    modifiers: [
+      { target: 'player.chainChance', op: 'add', value: 0.15 },
+      { target: 'player.chainDamage', op: 'add', value: 8 },
+      { target: 'player.chainRadius', op: 'add', value: 60 },
+    ],
+  },
+};

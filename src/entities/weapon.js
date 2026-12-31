@@ -25,6 +25,35 @@ export class Weapon {
     this.cooldown = 0;
   }
 
+  /**
+   * Применить итоговые статы (из ModifierSystem).
+   * Сохраняет runtime-состояние: cooldown, ammo, reloading.
+   * При изменении magazineSize — клампит боезапас.
+   * Значения санитизируются (минимумы/целые) — защита от экстремальных билдов.
+   */
+  applyStats(stats) {
+    const prevMagazine = this.magazineSize;
+
+    this.name         = stats.name ?? this.name;
+    this.fireRate     = Math.max(0.1, stats.fireRate ?? this.fireRate);
+    this.damage       = Math.max(0,   stats.damage ?? this.damage);
+    this.bulletSpeed  = Math.max(10,  stats.bulletSpeed ?? this.bulletSpeed);
+    this.spread       = Math.max(0,   stats.spread ?? this.spread);
+    this.pellets      = Math.max(1,   Math.round(stats.pellets ?? this.pellets));
+    this.bulletLife   = Math.max(0.05, stats.bulletLife ?? this.bulletLife);
+    this.bulletSize   = Math.max(1,   stats.bulletSize ?? this.bulletSize);
+    this.color        = stats.color ?? this.color;
+    this.muzzleOffset = stats.muzzleOffset ?? this.muzzleOffset;
+    this.magazineSize = Math.max(1,   Math.round(stats.magazineSize ?? this.magazineSize));
+    this.reloadTime   = Math.max(0.1, stats.reloadTime ?? this.reloadTime);
+    this.pierce       = !!stats.pierce;
+    this.pierceCount  = stats.pierceCount ?? this.pierceCount;
+
+    if (this.magazineSize !== prevMagazine) {
+      this.ammo = Math.min(this.ammo, this.magazineSize);
+    }
+  }
+
   update(dt) {
     if (this.cooldown > 0) this.cooldown = Math.max(0, this.cooldown - dt);
 

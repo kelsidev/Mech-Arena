@@ -1,5 +1,6 @@
 import { CONFIG } from '../config/config.js';
-import { getWeaponSlotRect } from '../utils/ui-layout.js';
+import { ITEMS, ITEM_RARITY } from '../config/items.js';
+import { getWeaponSlotRect, getChoiceRect } from '../utils/ui-layout.js';
 import { WAVE_STATE } from '../game/wave-manager.js';
 
 export class HudRenderer {
@@ -14,9 +15,12 @@ export class HudRenderer {
     this._renderScrap(ctx);
     this._renderWeaponBar(ctx);
     this._renderWeaponStats(ctx);
+    this._renderInventory(ctx);
     this._renderJoystick(ctx);
     if (this.game.waveManager?.isComplete) {
       this._renderVictoryOverlay(ctx);
+    } else if (this.game.pendingChoice) {
+      this._renderChoiceUI(ctx);
     } else {
       this._renderWaveBanner(ctx);
     }
@@ -37,12 +41,6 @@ export class HudRenderer {
     ctx.fillText(`1/2/3/4/Q — оружие  R — перезарядка`, 6, 26);
   }
 
-  /**
-   * Постоянный счётчик волны сверху по центру: номер, пометка «БОСС»
-   * и количество оставшихся врагов (живые + ещё не заспавненные).
-   * Счётчик врагов скрывается в INTERMISSION и VICTORY.
-   * Для боссовой волны — красный цвет и пометка «БОСС».
-   */
   _renderWaveInfo(ctx) {
     const wm = this.game.waveManager;
     if (!wm || wm.currentWave < 1) return;
@@ -84,7 +82,6 @@ export class HudRenderer {
     ctx.lineWidth = 1;
     ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
 
-    // Рисуем по частям, чтобы счётчик врагов можно было подсветить отдельно.
     const textStart = CONFIG.baseWidth / 2 - totalW / 2;
     const ty = y + 3;
 
@@ -105,10 +102,6 @@ export class HudRenderer {
     ctx.textBaseline = 'top';
   }
 
-  /**
-   * Центральный баннер для состояний INITIAL_DELAY / INTERMISSION.
-   * В SPAWNING / ACTIVE / VICTORY баннер не рисуется (для VICTORY — отдельный оверлей).
-   */
   _renderWaveBanner(ctx) {
     const wm = this.game.waveManager;
     if (!wm) return;
@@ -126,9 +119,7 @@ export class HudRenderer {
       sub = `Первая волна через ${t.toFixed(1)}с`;
       color = '#4a9de8';
       showProgress = true;
-      progress = CONFIG.waveInitialDelay > 0
-        ? 1 - t / CONFIG.waveInitialDelay
-        : 1;
+      progress = CONFIG.waveInitialDelay > 0 ? 1 - t / CONFIG.waveInitialDelay : 1;
     } else if (state === WAVE_STATE.INTERMISSION) {
       const t = Math.max(0, wm.stateTimer);
       const next = wm.currentWave + 1;
@@ -138,8 +129,6 @@ export class HudRenderer {
       sub = `Волна ${next}/${wm.totalWaves}${label} через ${t.toFixed(1)}с`;
       color = nextDef?.isBoss ? '#d24a4a' : '#e8b44a';
 
-      // Если у текущей волны задан свой pauseAfter — берём его,
-      // иначе глобальный CONFIG.waveIntermission.
       const currentDef = wm.definitions[wm.currentWave - 1];
       const pauseTotal = currentDef?.pauseAfter ?? CONFIG.waveIntermission;
       showProgress = true;
@@ -216,13 +205,21 @@ export class HudRenderer {
     ctx.lineWidth = 1;
     ctx.strokeRect(barX - 0.5, barY - 0.5, barW + 1, barH + 1);
 
+    // Щит — тонкая синяя полоса сверху.
+    if (g.player.shieldMax > 0) {
+      const sr = g.player.shieldMax > 0 ? g.player.shield / g.player.shieldMax : 0;
+      ctx.fillStyle = 'rgba(74, 157, 232, 0.25)';
+      ctx.fillRect(barX, barY - 3, barW, 2);
+      ctx.fillStyle = '#4a9de8';
+      ctx.fillRect(barX, barY - 3, Math.round(barW * sr), 2);
+    }
+
     ctx.fillStyle = '#fff6d0';
     ctx.font = '8px monospace';
     ctx.textBaseline = 'top';
     ctx.fillText(`${Math.max(0, Math.round(hp))}/${maxHp}`, barX + 2, barY + 1);
   }
 
-  /** Счётчик награды за забег — металлолом. */
   _renderScrap(ctx) {
     const g = this.game;
     const scrap = Number.isFinite(g.scrap) ? g.scrap : 0;
@@ -360,9 +357,143 @@ export class HudRenderer {
     ctx.textBaseline = 'top';
   }
 
+  /** Панель инвентаря: цветные ячейки по редкости + счётчик стаков. */
+  _renderInventory(ctx) {
+    const g = this.game;
+    const entries = Array.from(g.itemSystem.owned.entries());
+    if (entries.length === 0) return;
+
+    const cellW = 22;
+    const cellH = 22;
+    const cols = 6;
+    const rows = Math.ceil(entries.length / cols);
+    const panelW = cols * cellW + 4;
+    const panelH = rows * cellH + 4;
+    const x = CONFIG.baseWidth - panelW - 6;
+    const y = 108;
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+    ctx.fillRect(x, y, panelW, panelH);
+    ctx.strokeStyle = '#3d4653';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, panelW - 1, panelH - 1);
+
+    let idx = 0;
+    for (const [id, stacks] of entries) {
+      const def = ITEMS[id];
+      if (!def) { idx++; continue; }
+      const rarity = ITEM_RARITY[def.rarity];
+      const cx = x + 2 + (idx % cols) * cellW;
+      const cy = y + 2 + Math.floor(idx / cols) * cellH;
+
+      ctx.fillStyle = rarity.border;
+      ctx.fillRect(cx, cy, cellW - 2, cellH - 2);
+      ctx.fillStyle = rarity.color;
+      ctx.fillRect(cx + 2, cy + 2, cellW - 6, cellH - 6);
+
+      if (stacks > 1) {
+        ctx.font = 'bold 7px monospace';
+        ctx.fillStyle = '#fff6d0';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(`${stacks}`, cx + cellW - 4, cy + cellH - 3);
+      }
+      idx++;
+    }
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+  }
+
+  /** UI выбора улучшения (между волнами): 3 карточки + подсказка. */
+  _renderChoiceUI(ctx) {
+    const choice = this.game.pendingChoice;
+    if (!choice) return;
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+    ctx.fillRect(0, 0, CONFIG.baseWidth, CONFIG.baseHeight);
+
+    const cx = CONFIG.baseWidth / 2;
+    ctx.font = 'bold 12px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#e8b44a';
+    ctx.fillText('ВЫБЕРИТЕ УЛУЧШЕНИЕ', cx, 76);
+
+    for (let i = 0; i < choice.items.length; i++) {
+      const item = choice.items[i];
+      const r = getChoiceRect(i, choice.items.length);
+      this._renderChoiceCard(ctx, item, r, i);
+    }
+
+    ctx.font = '7px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#8a90a0';
+    ctx.fillText('Клавиши 1 / 2 / 3 или клик по карточке', cx, 200);
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+  }
+
+  _renderChoiceCard(ctx, item, r, index) {
+    const rarity = ITEM_RARITY[item.rarity];
+    const { x, y, w, h } = r;
+
+    ctx.fillStyle = 'rgba(15, 20, 25, 0.95)';
+    ctx.fillRect(x, y, w, h);
+
+    ctx.strokeStyle = rarity.border;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+
+    ctx.fillStyle = rarity.color;
+    ctx.fillRect(x + 2, y + 2, w - 4, 4);
+
+    ctx.font = 'bold 9px monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = rarity.color;
+    ctx.fillText(`[${index + 1}]`, x + 4, y + 8);
+
+    ctx.font = 'bold 8px monospace';
+    ctx.fillStyle = '#fff6d0';
+    ctx.fillText(item.name, x + 4, y + 22);
+
+    const stacks = this.game.itemSystem.getStacks(item.id);
+    if (stacks > 0) {
+      ctx.font = '7px monospace';
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#e8b44a';
+      ctx.fillText(`x${stacks}`, x + w - 4, y + 22);
+      ctx.textAlign = 'left';
+    }
+
+    ctx.font = '7px monospace';
+    ctx.fillStyle = '#8a90a0';
+    this._wrapText(ctx, item.desc, x + 4, y + 34, w - 8, 8);
+  }
+
+  _wrapText(ctx, text, x, y, maxWidth, lineHeight) {
+    const words = text.split(' ');
+    let line = '';
+    let ly = y;
+    for (const word of words) {
+      const test = line ? `${line} ${word}` : word;
+      if (ctx.measureText(test).width > maxWidth && line) {
+        ctx.fillText(line, x, ly);
+        line = word;
+        ly += lineHeight;
+      } else {
+        line = test;
+      }
+    }
+    if (line) ctx.fillText(line, x, ly);
+  }
+
   _renderJoystick(ctx) {
     const g = this.game;
     if (g.waveManager?.isComplete) return;
+    if (g.pendingChoice) return;
     const moveJoy = g.input.getJoystick();
     if (moveJoy) this._drawJoystick(ctx, moveJoy, 'rgba(232, 180, 74, 0.6)', '#e8b44a');
     const aimJoy = g.input.getAimJoystick();
@@ -387,16 +518,11 @@ export class HudRenderer {
     ctx.stroke();
   }
 
-  /**
-   * Экран победы: заголовок, статистика забега и «кнопка» нового забега.
-   * Появляется вместо баннера волн, когда WaveManager в состоянии VICTORY.
-   */
   _renderVictoryOverlay(ctx) {
     const g = this.game;
     const cx = CONFIG.baseWidth / 2;
     const cy = CONFIG.baseHeight / 2;
 
-    // Затемнение всего экрана.
     ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
     ctx.fillRect(0, 0, CONFIG.baseWidth, CONFIG.baseHeight);
 
@@ -412,7 +538,6 @@ export class HudRenderer {
     ctx.lineWidth = 1.5;
     ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
 
-    // Заголовок.
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#4ec36b';
@@ -423,7 +548,6 @@ export class HudRenderer {
     ctx.font = '9px monospace';
     ctx.fillText('Все волны пройдены!', cx, y + 48);
 
-    // Статистика забега.
     const stats = [
       ['Время забега', `${g.runTime.toFixed(1)} с`],
       ['Уничтожено врагов', String(g.kills)],
@@ -441,7 +565,6 @@ export class HudRenderer {
       sy += 14;
     }
 
-    // Кнопка/подсказка перезапуска.
     const btnW = 200;
     const btnH = 24;
     const btnX = cx - btnW / 2;

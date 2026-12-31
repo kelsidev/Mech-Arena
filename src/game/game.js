@@ -1,14 +1,21 @@
 import { CONFIG } from '../config/config.js';
 import { WEAPONS } from '../config/weapons.js';
+import { ITEMS, ITEM_RARITY } from '../config/items.js';
 import { clamp } from '../utils/math.js';
-import { getWeaponSlotRect } from '../utils/ui-layout.js';
+import { getWeaponSlotRect, getChoiceRect } from '../utils/ui-layout.js';
 import { Player } from '../entities/player.js';
 import { Weapon } from '../entities/weapon.js';
+import { ItemPickup } from '../entities/item-pickup.js';
 import { EffectsManager } from '../fx/effects-manager.js';
 import { renderArena } from '../render/arena-renderer.js';
 import { HudRenderer } from '../render/hud-renderer.js';
 import { SpawnManager } from './spawn-manager.js';
 import { WaveManager } from './wave-manager.js';
+import { ModifierSystem } from '../systems/modifier-system.js';
+import { ItemSystem, pickRandomItems } from '../systems/item-system.js';
+
+const SHIELD_REGEN_INTERVAL = 8; // сек между восстановлениями щита
+const MAX_EXPLOSION_CHAIN = 5;   // предохранитель от бесконечной цепной реакции
 
 export class Game {
   constructor(screen, input, sound) {
@@ -34,6 +41,18 @@ export class Game {
     this.currentWeaponKey = 'machineGun';
 
     this._registerWeaponSlotButtons();
+
+    // Система предметов и модификаторов
+    this.itemSystem = new ItemSystem();
+    this.modifierSystem = new ModifierSystem();
+    this.itemPickups = [];
+    this.pendingChoice = null;
+    this._pendingExplosions = [];
+    this._shieldRegenTimer = 0;
+    this.playerStats = null;
+    this.weaponStats = {};
+    this._recomputeStats();
+    this._registerChoiceButtons();
 
     this.bullets = [];
     this.muzzleFlash = 0;
@@ -73,6 +92,213 @@ export class Game {
   get weapon() {
     return this.weapons[this.currentWeaponKey];
   }
+
+  // === Статы и предметы ===
+
+  /**
+   * Пересчитать итоговые статы из базы + модификаторов инвентаря.
+   * Применяет к player и ко всем оружиям.
+   */
+  _recomputeStats() {
+    const mods = this.itemSystem.getModifiers();
+
+    // --- Игрок ---
+    const playerBase = {
+      speed: CONFIG.playerSpeed,
+      maxHp: CONFIG.playerMaxHp,
+      healPerSecond: 0,
+      shieldMax: 0,
+      magnetRadius: 0,
+      chainChance: 0,
+      chainDamage: 0,
+      chainRadius: 0,
+      explosiveDamage: 0,
+      explosiveRadius: 0,
+    };
+    this.playerStats = this.modifierSystem.resolve({ player: playerBase }, mods).player;
+    this.player.applyStats(this.playerStats);
+
+    // --- Оружие (модификаторы применяются ко всем стволам одинаково) ---
+    this.weaponStats = {};
+    for (const key of this.weaponOrder) {
+      const base = {
+        name:         WEAPONS[key].name,
+        fireRate:     WEAPONS[key].fireRate,
+        damage:       WEAPONS[key].damage,
+        bulletSpeed:  WEAPONS[key].bulletSpeed,
+        spread:       WEAPONS[key].spread ?? 0,
+        pellets:      WEAPONS[key].pellets ?? 1,
+        bulletLife:   WEAPONS[key].bulletLife ?? 1.0,
+        bulletSize:   WEAPONS[key].bulletSize ?? 3,
+        color:        WEAPONS[key].color ?? '#ffdd55',
+        muzzleOffset: WEAPONS[key].muzzleOffset ?? CONFIG.weaponMuzzleOffset,
+        magazineSize: WEAPONS[key].magazineSize ?? 30,
+        reloadTime:   WEAPONS[key].reloadTime ?? 1.5,
+        pierce:       !!WEAPONS[key].pierce,
+        pierceCount:  WEAPONS[key].pierceCount ?? 0,
+      };
+      const resolved = this.modifierSystem.resolve({ weapon: base }, mods).weapon;
+      this.weaponStats[key] = resolved;
+      this.weapons[key].applyStats(resolved);
+    }
+  }
+
+  _registerChoiceButtons() {
+    for (let i = 0; i < 3; i++) {
+      const r = getChoiceRect(i, 3);
+      this.input.addUIButton(r.x, r.y, r.w, r.h, () => {
+        if (!this.pendingChoice) return;
+        this._selectChoice(i);
+      });
+    }
+  }
+
+  _selectChoice(index) {
+    if (!this.pendingChoice) return;
+    const item = this.pendingChoice.items[index];
+    if (!item) return;
+
+    this.itemSystem.addItem(item.id);
+    this._recomputeStats();
+    this.pendingChoice = null;
+
+    if (this.waveManager.isIntermission) {
+      this.waveManager.endIntermission();
+    }
+  }
+
+  /** Тик-эффекты модулей (Repair Bot, Shield Generator). */
+  _updateItemEffects(dt) {
+    const stats = this.playerStats;
+    if (!stats || this.player.isDead) return;
+
+    if (stats.healPerSecond > 0) {
+      this.player.applyHeal(stats.healPerSecond * dt);
+    }
+
+    if (stats.shieldMax > 0) {
+      if (this.player.shield < stats.shieldMax) {
+        this._shieldRegenTimer += dt;
+        if (this._shieldRegenTimer >= SHIELD_REGEN_INTERVAL) {
+          this.player.shield = stats.shieldMax;
+          this._shieldRegenTimer = 0;
+        }
+      } else {
+        this._shieldRegenTimer = 0;
+      }
+    }
+  }
+
+  /** Обновление дропов: движение к игроку (магнит) и подбор. */
+  _updateItems(dt) {
+    const stats = this.playerStats;
+    const magnetRadius = stats?.magnetRadius || 0;
+    const pickupRadius = 18 + magnetRadius;
+
+    for (let i = this.itemPickups.length - 1; i >= 0; i--) {
+      const item = this.itemPickups[i];
+      item.update(dt, this.player, magnetRadius, this.world);
+
+      if (this.player.isDead) continue;
+
+      const dist = Math.hypot(this.player.x - item.x, this.player.y - item.y);
+      if (dist <= pickupRadius) {
+        this.itemSystem.addItem(item.itemId);
+        this._recomputeStats();
+        this.effects.spawnHitSpark(item.x, item.y, 0);
+        this.itemPickups.splice(i, 1);
+      }
+    }
+  }
+
+  /** Очередь взрывов от Explosive Core: цепная обработка с предохранителем. */
+  _processExplosions() {
+    if (this._pendingExplosions.length === 0) return;
+    const stats = this.playerStats;
+    if (!stats || stats.explosiveRadius <= 0) {
+      this._pendingExplosions.length = 0;
+      return;
+    }
+
+    let chain = 0;
+    while (this._pendingExplosions.length > 0 && chain < MAX_EXPLOSION_CHAIN) {
+      chain++;
+      const batch = this._pendingExplosions;
+      this._pendingExplosions = [];
+
+      for (const exp of batch) {
+        this.effects.spawnExplosion(exp.x, exp.y, 1);
+        this.sound.playExplosion();
+
+        for (const e of this.enemies) {
+          if (e.isDead) continue;
+          const dist = Math.hypot(e.x - exp.x, e.y - exp.y);
+          if (dist <= exp.radius + e.size / 2) {
+            e.takeDamage(exp.damage);
+            this.effects.spawnHitSpark(e.x, e.y, Math.atan2(e.y - exp.y, e.x - exp.x));
+          }
+        }
+      }
+
+      // Удалить убитых взрывами
+      for (let i = this.enemies.length - 1; i >= 0; i--) {
+        const e = this.enemies[i];
+        if (e.isDead) {
+          this._awardEnemyKill(e);
+          this.enemies.splice(i, 1);
+        }
+      }
+    }
+
+    this._pendingExplosions.length = 0;
+  }
+
+  /** Цепная молния Electric Core. */
+  _chainLightning(source, damage, radius) {
+    let best = null;
+    let bestDist = radius;
+    for (const e of this.enemies) {
+      if (e.isDead || e === source) continue;
+      const dist = Math.hypot(e.x - source.x, e.y - source.y);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = e;
+      }
+    }
+    if (!best) return;
+
+    best.takeDamage(damage);
+    this.effects.spawnHitSpark(best.x, best.y, Math.atan2(best.y - source.y, best.x - source.x));
+
+    if (best.isDead) {
+      this.effects.spawnExplosion(best.x, best.y, 1);
+      this.sound.playExplosion();
+    }
+  }
+
+  /** Бросок дропа предмета с врага. */
+  _rollItemDrop(enemy) {
+    const def = this.waveManager.currentDefinition;
+    const chance = def?.isBoss ? 0.25 : 0.08;
+    if (Math.random() > chance) return;
+
+    const available = this.itemSystem.getAvailableItems();
+    if (available.length === 0) return;
+
+    let totalW = 0;
+    for (const it of available) totalW += ITEM_RARITY[it.rarity].weight;
+
+    let roll = Math.random() * totalW;
+    let picked = available[available.length - 1];
+    for (const it of available) {
+      roll -= ITEM_RARITY[it.rarity].weight;
+      if (roll <= 0) { picked = it; break; }
+    }
+
+    this.itemPickups.push(new ItemPickup(enemy.x, enemy.y, picked.id));
+  }
+
+  // === Управление оружием ===
 
   _registerWeaponSlotButtons() {
     for (let i = 0; i < this.weaponOrder.length; i++) {
@@ -114,9 +340,19 @@ export class Game {
   }
 
   update(dt) {
-    // Забег завершён (победа): замораживаем геймплей и ждём перезапуска.
+    // Забег завершён (победа).
     if (this.waveManager.isComplete) {
       this._updateVictory(dt);
+      this.effects.update(dt);
+      this.input.endFrame();
+      return;
+    }
+
+    // Пауза на выбор улучшения между волнами.
+    if (this.pendingChoice) {
+      if (this.input.wasPressed('Digit1')) this._selectChoice(0);
+      if (this.input.wasPressed('Digit2')) this._selectChoice(1);
+      if (this.input.wasPressed('Digit3')) this._selectChoice(2);
       this.effects.update(dt);
       this.input.endFrame();
       return;
@@ -125,6 +361,7 @@ export class Game {
     this.runTime += dt;
 
     const playerHpBefore = this.player.hp;
+    const playerShieldBefore = this.player.shield;
     const wasPlayerDead = this.player.isDead;
 
     // [Stage 10] отладочные клавиши — убрать/вынести в debug-режим
@@ -165,9 +402,12 @@ export class Game {
 
     this._updateSpawning(dt);
     this._updateEnemies(dt);
+    this._processExplosions();
     this._resolvePlayerEnemyOverlap();
     this._updateShooting();
     this._updateBullets(dt);
+    this._updateItems(dt);
+    this._updateItemEffects(dt);
 
     if (this.muzzleFlash > 0) {
       this.muzzleFlash = Math.max(0, this.muzzleFlash - dt);
@@ -182,7 +422,7 @@ export class Game {
     if (!wasPlayerDead && isNowDead) {
       this.effects.spawnPlayerDeath(this.player.x, this.player.y);
       this.sound.playPlayerDeath();
-    } else if (!isNowDead && this.player.hp < playerHpBefore) {
+    } else if (!isNowDead && (this.player.hp < playerHpBefore || this.player.shield < playerShieldBefore)) {
       this.effects.spawnPlayerHit(
         this.player.x, this.player.y,
         Math.random() * Math.PI * 2
@@ -191,7 +431,6 @@ export class Game {
     }
 
     this.effects.update(dt);
-
     this.input.endFrame();
   }
 
@@ -202,14 +441,9 @@ export class Game {
     for (const e of spawned) this.enemies.push(e);
   }
 
-  /**
-   * Обновление состояния победы: ждём, пока игрок нажмёт «Новый забег».
-   * Не двигает игрока/врагов/пули — только считает таймер и слушает ввод.
-   */
   _updateVictory(dt) {
     this.victoryTimer += dt;
 
-    // Любой активный ввод указателя (огонь или джойстик движения) считаем «тапом».
     const pointerActive = this.input.isFiring() || !!this.input.getJoystick();
     if (!pointerActive) this._victoryFireLatch = false;
 
@@ -233,32 +467,33 @@ export class Game {
   _onWaveStart(waveNum, def) {
     const label = def?.label ? ` — ${def.label}` : '';
     console.log(`[Wave] Старт волны ${waveNum}/${this.waveManager.totalWaves}${label}`);
-    // TODO: HUD-баннер «Волна N» / звук. Для боссовой волны — def.isBoss.
   }
 
   _onWaveComplete(waveNum) {
     console.log(`[Wave] Волна ${waveNum} зачищена.`);
-    // Волна зачищена. Что дальше — решают onIntermissionStart / onAllWavesComplete.
   }
 
   _onAllWavesComplete() {
     console.log('[Wave] Все волны пройдены — победа!');
     this.victoryTimer = 0;
-    // Если игрок держит огонь/джойстик в момент победы — это не считается нажатием «Заново».
     this._victoryFireLatch = this.input.isFiring() || !!this.input.getJoystick();
     this.sound.playVictory();
   }
 
   _onIntermissionStart(nextWaveNum) {
-    console.log(`[Wave] Пауза перед волной ${nextWaveNum}. Открыть UI выбора улучшений.`);
-    // TODO: открыть UI выбора улучшений (3 случайных модификации).
-    //       По выбору — this.waveManager.endIntermission().
-    //       Либо ждать конца таймера (CONFIG.waveIntermission).
+    const items = pickRandomItems(this.itemSystem, 3);
+    if (items.length === 0) {
+      console.log('[Items] Нет доступных предметов — пропускаем выбор.');
+      return;
+    }
+    this.pendingChoice = { items, nextWaveNum };
+    console.log(`[Items] Выбор улучшения перед волной ${nextWaveNum}:`,
+      items.map(i => i.name).join(', '));
   }
 
   _onIntermissionEnd(nextWaveNum) {
     console.log(`[Wave] Пауза окончена, старт волны ${nextWaveNum}.`);
-    // TODO: закрыть UI выбора улучшений, если он был открыт.
+    this.pendingChoice = null;
   }
 
   // --- Внутреннее ---
@@ -356,11 +591,6 @@ export class Game {
     }
   }
 
-  /**
-   * Начислить награду за уничтоженного врага.
-   * Единственная точка начисления: вызывается при удалении мёртвого врага
-   * из массива, поэтому срабатывает ровно один раз на врага.
-   */
   _awardEnemyKill(enemy) {
     if (!enemy || enemy.rewardClaimed) return;
     enemy.rewardClaimed = true;
@@ -369,6 +599,17 @@ export class Game {
 
     const amount = Math.max(0, enemy.reward ?? CONFIG.enemyReward);
     if (amount > 0) this.scrap += amount;
+
+    this._rollItemDrop(enemy);
+
+    if (this.playerStats?.explosiveRadius > 0 && this.playerStats.explosiveDamage > 0) {
+      this._pendingExplosions.push({
+        x: enemy.x,
+        y: enemy.y,
+        radius: this.playerStats.explosiveRadius,
+        damage: this.playerStats.explosiveDamage,
+      });
+    }
   }
 
   _resolvePlayerEnemyOverlap() {
@@ -428,6 +669,12 @@ export class Game {
 
             this.sound.playHit();
 
+            // Electric Core: шанс цепной молнии
+            if (this.playerStats?.chainChance > 0 &&
+                Math.random() < this.playerStats.chainChance) {
+              this._chainLightning(e, this.playerStats.chainDamage, this.playerStats.chainRadius);
+            }
+
             if (e.isDead) {
               this.effects.spawnExplosion(e.x, e.y, 1);
               this.sound.playExplosion();
@@ -457,17 +704,21 @@ export class Game {
            Math.abs(b.y - e.y) <= bHalf + eHalf;
   }
 
-  /**
-   * Полный перезапуск забега: волна → 0, враги/пули/эффекты очищены,
-   * игрок в центре с полным HP, всё оружие с полным магазином.
-   */
   restartRun() {
     // 1. Очистка мира.
     this.enemies.length = 0;
     this.bullets.length = 0;
     this.effects.clear();
+    this.itemPickups.length = 0;
 
-    // 2. Игрок — в центр, полное HP, дефолтный угол.
+    // 2. Сброс предметов и пересчёт статов (до revive — чтобы maxHp был базовым).
+    this.itemSystem.reset();
+    this.pendingChoice = null;
+    this._pendingExplosions = [];
+    this._shieldRegenTimer = 0;
+    this._recomputeStats();
+
+    // 3. Игрок — в центр, полное HP, дефолтный угол.
     this.player.revive();
     this.player.x = this.world.width / 2;
     this.player.y = this.world.height / 2;
@@ -475,7 +726,7 @@ export class Game {
     this.player.facing8 = 0;
     this.player.aimAngle = null;
 
-    // 3. Локальные таймеры/флаги Game.
+    // 4. Локальные таймеры/флаги Game.
     this.deathTimer = 0;
     this.muzzleFlash = 0;
     this.scrap = 0;
@@ -484,17 +735,16 @@ export class Game {
     this.victoryTimer = 0;
     this._victoryFireLatch = false;
 
-    // 4. Оружие — полные магазины, без перезарядки, дефолтное в руках.
+    // 5. Оружие — полные магазины, без перезарядки, дефолтное в руках.
     for (const w of Object.values(this.weapons)) {
       w.reset();
     }
     this.currentWeaponKey = 'machineGun';
 
-    // 5. Волны — полный сброс (INITIAL_DELAY, waveNumber = 0, спавнер сброшен).
+    // 6. Волны — полный сброс.
     this.waveManager.reset();
   }
 
-  /** Обратная совместимость: старое имя метода. */
   respawn() {
     this.restartRun();
   }
@@ -514,10 +764,11 @@ export class Game {
     ctx.save();
     ctx.translate(-camX, -camY);
     renderArena(ctx, camX, camY, viewW, viewH);
-    this.spawnManager.render(ctx);  // отладочные точки спавна
+    this.spawnManager.render(ctx);
     this.renderEnemies(ctx);
     this.player.render(ctx);
     this.renderBullets(ctx);
+    this.renderItemPickups(ctx);
     this.effects.render(ctx);
     this.renderMuzzleFlash(ctx);
     ctx.restore();
@@ -526,15 +777,15 @@ export class Game {
   }
 
   renderEnemies(ctx) {
-    for (const e of this.enemies) {
-      e.render(ctx);
-    }
+    for (const e of this.enemies) e.render(ctx);
   }
 
   renderBullets(ctx) {
-    for (const b of this.bullets) {
-      b.render(ctx);
-    }
+    for (const b of this.bullets) b.render(ctx);
+  }
+
+  renderItemPickups(ctx) {
+    for (const item of this.itemPickups) item.render(ctx);
   }
 
   renderMuzzleFlash(ctx) {

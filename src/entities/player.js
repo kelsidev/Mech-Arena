@@ -10,6 +10,8 @@ export class Player {
 
     this.maxHp = CONFIG.playerMaxHp;
     this.hp = this.maxHp;
+    this.shield = 0;
+    this.shieldMax = 0;
     this.invulnerable = false;
     this.hitFlash = 0;
 
@@ -26,12 +28,41 @@ export class Player {
     this.aimAngle = angle;
   }
 
+  /** Применить итоговые статы (из ModifierSystem). Сохраняет runtime. */
+  applyStats(stats) {
+    const prevMaxHp = this.maxHp;
+
+    this.speed = stats.speed ?? this.speed;
+    this.maxHp = stats.maxHp ?? this.maxHp;
+    this.shieldMax = stats.shieldMax ?? 0;
+
+    // Прирост максимального HP сразу лечит на дельту (feel-good при подборе).
+    if (this.maxHp > prevMaxHp) {
+      this.hp = Math.min(this.maxHp, this.hp + (this.maxHp - prevMaxHp));
+    }
+    this.hp = clamp(this.hp, 0, this.maxHp);
+    this.shield = Math.min(this.shield, this.shieldMax);
+    if (this.shield < 0) this.shield = 0;
+  }
+
   takeDamage(amount) {
     if (this.isDead) return false;
     if (this.invulnerable) return false;
     if (amount <= 0) return false;
 
-    this.hp = clamp(this.hp - amount, 0, this.maxHp);
+    let remaining = amount;
+
+    // Щит поглощает первым.
+    if (this.shield > 0) {
+      const absorbed = Math.min(this.shield, remaining);
+      this.shield -= absorbed;
+      remaining -= absorbed;
+    }
+
+    if (remaining > 0) {
+      this.hp = clamp(this.hp - remaining, 0, this.maxHp);
+    }
+
     this.hitFlash = 0.15;
     return true;
   }
@@ -44,8 +75,20 @@ export class Player {
     return this.hp > before;
   }
 
+  /** Дробное лечение (Repair Bot): без раннего выхода и без возврата. */
+  applyHeal(amount) {
+    if (this.isDead || amount <= 0) return;
+    this.hp = clamp(this.hp + amount, 0, this.maxHp);
+  }
+
+  addShield(amount) {
+    if (amount <= 0) return;
+    this.shield = Math.min(this.shieldMax, this.shield + amount);
+  }
+
   revive() {
     this.hp = this.maxHp;
+    this.shield = 0;
     this.hitFlash = 0;
     this.invulnerable = false;
   }
@@ -116,5 +159,12 @@ export class Player {
 
     ctx.fillStyle = '#fff6d0';
     ctx.fillRect(x + c.x - 1, y + c.y - 1, 2, 2);
+
+    // Индикатор щита — синяя рамка вокруг корпуса.
+    if (this.shield > 0) {
+      ctx.strokeStyle = 'rgba(74, 157, 232, 0.8)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x - half - 3 + 0.5, y - half - 3 + 0.5, this.size + 6 - 1, this.size + 6 - 1);
+    }
   }
 }
