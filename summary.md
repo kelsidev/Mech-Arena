@@ -1,6 +1,6 @@
 # Контекст проекта `Mech Arena`
 
-_Сгенерировано: 2026-12-31 11:56:56_
+_Сгенерировано: 2026-12-31 12:10:45_
 _Корневая папка: `D:\Новая папка\gamedev\Mech Arena`_
 
 > Описания файлов приблизительные и предназначены для предварительного выбора модулей. Это не замена чтению исходного кода.
@@ -25,7 +25,7 @@ Mech Arena/
 │   │   └── sound-manager.js (4.9 KB)
 │   ├── config/
 │   │   ├── config.js (2.2 KB)
-│   │   ├── items.js (6.5 KB)
+│   │   ├── items.js (6.9 KB)
 │   │   ├── spawn-points.js (1015.0 B)
 │   │   ├── waves.js (4.0 KB)
 │   │   └── weapons.js (1.6 KB)
@@ -33,14 +33,14 @@ Mech Arena/
 │   │   ├── bullet.js (1.7 KB)
 │   │   ├── enemy.js (4.8 KB)
 │   │   ├── item-pickup.js (1.9 KB)
-│   │   ├── player.js (4.8 KB)
-│   │   └── weapon.js (3.9 KB)
+│   │   ├── player.js (5.6 KB)
+│   │   └── weapon.js (4.7 KB)
 │   ├── fx/
 │   │   ├── effects-manager.js (6.5 KB)
 │   │   ├── particle.js (1.3 KB)
 │   │   └── shockwave.js (727.0 B)
 │   ├── game/
-│   │   ├── game.js (25.8 KB)
+│   │   ├── game.js (26.3 KB)
 │   │   ├── spawn-manager.js (7.5 KB)
 │   │   └── wave-manager.js (10.4 KB)
 │   ├── input/
@@ -50,7 +50,7 @@ Mech Arena/
 │   │   ├── hud-renderer.js (20.1 KB)
 │   │   └── screen-manager.js (1.6 KB)
 │   ├── systems/
-│   │   ├── item-system.js (2.3 KB)
+│   │   ├── item-system.js (3.0 KB)
 │   │   └── modifier-system.js (2.4 KB)
 │   ├── utils/
 │   │   ├── math.js (272.0 B)
@@ -69,7 +69,7 @@ Mech Arena/
 │   │   │   └── sound-manager.js (4.9 KB)
 │   │   ├── config/
 │   │   │   ├── config.js (2.2 KB)
-│   │   │   ├── items.js (6.5 KB)
+│   │   │   ├── items.js (6.9 KB)
 │   │   │   ├── spawn-points.js (1015.0 B)
 │   │   │   ├── waves.js (4.0 KB)
 │   │   │   └── weapons.js (1.6 KB)
@@ -77,14 +77,14 @@ Mech Arena/
 │   │   │   ├── bullet.js (1.7 KB)
 │   │   │   ├── enemy.js (4.8 KB)
 │   │   │   ├── item-pickup.js (1.9 KB)
-│   │   │   ├── player.js (4.8 KB)
-│   │   │   └── weapon.js (3.9 KB)
+│   │   │   ├── player.js (5.6 KB)
+│   │   │   └── weapon.js (4.7 KB)
 │   │   ├── fx/
 │   │   │   ├── effects-manager.js (6.5 KB)
 │   │   │   ├── particle.js (1.3 KB)
 │   │   │   └── shockwave.js (727.0 B)
 │   │   ├── game/
-│   │   │   ├── game.js (25.8 KB)
+│   │   │   ├── game.js (26.3 KB)
 │   │   │   ├── spawn-manager.js (7.5 KB)
 │   │   │   └── wave-manager.js (10.4 KB)
 │   │   ├── input/
@@ -94,7 +94,7 @@ Mech Arena/
 │   │   │   ├── hud-renderer.js (20.1 KB)
 │   │   │   └── screen-manager.js (1.6 KB)
 │   │   ├── systems/
-│   │   │   ├── item-system.js (2.3 KB)
+│   │   │   ├── item-system.js (3.0 KB)
 │   │   │   └── modifier-system.js (2.4 KB)
 │   │   ├── utils/
 │   │   │   ├── math.js (272.0 B)
@@ -161,9 +161,9 @@ Mech Arena/
 - **Обнаруженные функции/классы:** `CONFIG`, `CANNON_OFFSETS`
 
 ### `src/config/items.js`
-- **Назначение:** Каталог предметов и модификаторов для Mech Arena. Модификатор: { target, op, value }. target — путь в статах (weapon.* или player.*). op: add | mult | clamp | clampMin | set. Стаки: add умножается на стаки, mult возводится в степень стаков.
+- **Назначение:** Каталог предметов и модификаторов для Mech Arena. Модификатор: { target, op, value, weaponKey? }. target — путь в статах (weapon.* или player.*). op: add | mult | clamp | clampMin | set. weaponKey (опционально): если задан — модификатор применяется только к указанному стволу (например, 'shotgun'). Без weaponKey — ко всем стволам. Стаки: add умножается на стаки, mult прибавляет (value - 1) за кажды
 - **Основание:** комментарий в начале файла
-- **Размер:** 6.5 KB; строк: 158
+- **Размер:** 6.9 KB; строк: 161
 - **Обнаруженные функции/классы:** `ITEM_RARITY`, `ITEMS`
 
 ### `src/config/spawn-points.js`
@@ -209,14 +209,14 @@ Mech Arena/
 ### `src/entities/player.js`
 - **Назначение:** Логика, состояние или поведение игрока.
 - **Основание:** эвристика по имени и расположению
-- **Размер:** 4.8 KB; строк: 170
+- **Размер:** 5.6 KB; строк: 188
 - **Обнаруженные функции/классы:** `Player`
 - **Локальные зависимости:** `src/config/config.js`, `src/utils/math.js`
 
 ### `src/entities/weapon.js`
 - **Назначение:** Оружие, его параметры и поведение.
 - **Основание:** эвристика по имени и расположению
-- **Размер:** 3.9 KB; строк: 124
+- **Размер:** 4.7 KB; строк: 134
 - **Обнаруженные функции/классы:** `Weapon`
 - **Локальные зависимости:** `src/entities/bullet.js`
 
@@ -242,7 +242,7 @@ Mech Arena/
 ### `src/game/game.js`
 - **Назначение:** Игровая логика или управление игровым процессом.
 - **Основание:** эвристика по имени и расположению
-- **Размер:** 25.8 KB; строк: 840
+- **Размер:** 26.3 KB; строк: 848
 - **Обнаруженные функции/классы:** `Game`
 - **Локальные зависимости:** `src/config/config.js`, `src/config/weapons.js`, `src/config/items.js`, `src/utils/math.js`, `src/utils/ui-layout.js`, `src/entities/player.js`, `src/entities/weapon.js`, `src/entities/item-pickup.js`, `src/fx/effects-manager.js`, `src/render/arena-renderer.js`, `src/render/hud-renderer.js`, `src/game/spawn-manager.js`, `src/game/wave-manager.js`, `src/systems/modifier-system.js`, `src/systems/item-system.js`
 
@@ -298,7 +298,7 @@ Mech Arena/
 ### `src/systems/item-system.js`
 - **Назначение:** Инвентарь предметов и выдача случайных наград.
 - **Основание:** комментарий в начале файла
-- **Размер:** 2.3 KB; строк: 82
+- **Размер:** 3.0 KB; строк: 93
 - **Обнаруженные функции/классы:** `pickRandomItems`, `ItemSystem`
 - **Локальные зависимости:** `src/config/items.js`
 
@@ -340,19 +340,19 @@ Mech Arena/
 | `make_summary.py` | 23.8 KB | 478 | `cff24709d734` |
 | `src/audio/sound-manager.js` | 4.9 KB | 165 | `8c71037ec685` |
 | `src/config/config.js` | 2.2 KB | 61 | `3b00d84c300c` |
-| `src/config/items.js` | 6.5 KB | 158 | `0006a258822a` |
+| `src/config/items.js` | 6.9 KB | 161 | `8eaa831b5149` |
 | `src/config/spawn-points.js` | 1015.0 B | 21 | `2c25da8f3b29` |
 | `src/config/waves.js` | 4.0 KB | 79 | `43e1f18cd255` |
 | `src/config/weapons.js` | 1.6 KB | 65 | `c0d64982f5a0` |
 | `src/entities/bullet.js` | 1.7 KB | 66 | `9ec55d78828a` |
 | `src/entities/enemy.js` | 4.8 KB | 169 | `61f8d852bbd0` |
 | `src/entities/item-pickup.js` | 1.9 KB | 61 | `0f9e1428e303` |
-| `src/entities/player.js` | 4.8 KB | 170 | `9d398a153ef7` |
-| `src/entities/weapon.js` | 3.9 KB | 124 | `5d23f4a0a0a1` |
+| `src/entities/player.js` | 5.6 KB | 188 | `4ee9d1fca783` |
+| `src/entities/weapon.js` | 4.7 KB | 134 | `256f5d5dbb50` |
 | `src/fx/effects-manager.js` | 6.5 KB | 228 | `f6cc91df86db` |
 | `src/fx/particle.js` | 1.3 KB | 50 | `3a868287d96a` |
 | `src/fx/shockwave.js` | 727.0 B | 28 | `67ee7e7e1a65` |
-| `src/game/game.js` | 25.8 KB | 840 | `7ec6ecab265c` |
+| `src/game/game.js` | 26.3 KB | 848 | `655d504da63c` |
 | `src/game/spawn-manager.js` | 7.5 KB | 209 | `4102ec94b805` |
 | `src/game/wave-manager.js` | 10.4 KB | 249 | `fef9228b88a4` |
 | `src/input/input-manager.js` | 5.3 KB | 192 | `151e7c16b6a3` |
@@ -360,7 +360,7 @@ Mech Arena/
 | `src/render/arena-renderer.js` | 1.3 KB | 41 | `9d5f60b23dea` |
 | `src/render/hud-renderer.js` | 20.1 KB | 639 | `bd77671b9bd8` |
 | `src/render/screen-manager.js` | 1.6 KB | 49 | `899ee0ef6b27` |
-| `src/systems/item-system.js` | 2.3 KB | 82 | `e5bd59b9c2ef` |
+| `src/systems/item-system.js` | 3.0 KB | 93 | `207e81ce347c` |
 | `src/systems/modifier-system.js` | 2.4 KB | 72 | `02b94d6bd198` |
 | `src/utils/math.js` | 272.0 B | 8 | `2b10d2cb189d` |
 | `src/utils/ui-layout.js` | 1.1 KB | 42 | `7a4f62a045a4` |
@@ -370,7 +370,7 @@ Mech Arena/
 
 - Папка со снимком: `D:\Новая папка\gamedev\Mech Arena\summary_source`
 - Успешно скопировано файлов: **33 из 33**
-- Общий размер снимка: **157.8 KB**
+- Общий размер снимка: **161.0 KB**
 - Исходники копируются без программного обрезания.
 
 ## 6. Инструкция для AI-ассистента

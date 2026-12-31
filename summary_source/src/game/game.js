@@ -16,6 +16,7 @@ import { ItemSystem, pickRandomItems } from '../systems/item-system.js';
 
 const SHIELD_REGEN_INTERVAL = 8; // сек между восстановлениями щита
 const MAX_EXPLOSION_CHAIN = 5;   // предохранитель от бесконечной цепной реакции
+const CHAIN_TARGET_COOLDOWN = 0.2; // сек — один враг не получает молнию чаще
 
 export class Game {
   constructor(screen, input, sound) {
@@ -98,10 +99,9 @@ export class Game {
   /**
    * Пересчитать итоговые статы из базы + модификаторов инвентаря.
    * Применяет к player и ко всем оружиям.
+   * Модификаторы с weaponKey фильтруются: применяются только к своему стволу.
    */
   _recomputeStats() {
-    const mods = this.itemSystem.getModifiers();
-
     // --- Игрок ---
     const playerBase = {
       speed: CONFIG.playerSpeed,
@@ -115,10 +115,11 @@ export class Game {
       explosiveDamage: 0,
       explosiveRadius: 0,
     };
-    this.playerStats = this.modifierSystem.resolve({ player: playerBase }, mods).player;
+    const playerMods = this.itemSystem.getModifiers(null);
+    this.playerStats = this.modifierSystem.resolve({ player: playerBase }, playerMods).player;
     this.player.applyStats(this.playerStats);
 
-    // --- Оружие (модификаторы применяются ко всем стволам одинаково) ---
+    // --- Оружие (общие моды + моды для конкретного ствола) ---
     this.weaponStats = {};
     for (const key of this.weaponOrder) {
       const base = {
@@ -137,6 +138,7 @@ export class Game {
         pierce:       !!WEAPONS[key].pierce,
         pierceCount:  WEAPONS[key].pierceCount ?? 0,
       };
+      const mods = this.itemSystem.getModifiers(key);
       const resolved = this.modifierSystem.resolve({ weapon: base }, mods).weapon;
       this.weaponStats[key] = resolved;
       this.weapons[key].applyStats(resolved);
@@ -191,18 +193,18 @@ export class Game {
 
   /** Тик-эффекты модулей (Repair Bot, Shield Generator). */
   _updateItemEffects(dt) {
-    const stats = this.playerStats;
-    if (!stats || this.player.isDead) return;
+    if (this.player.isDead) return;
 
-    if (stats.healPerSecond > 0) {
-      this.player.applyHeal(stats.healPerSecond * dt);
+    if (this.player.healPerSecond > 0) {
+      this.player.applyHeal(this.player.healPerSecond * dt);
     }
 
-    if (stats.shieldMax > 0) {
-      if (this.player.shield < stats.shieldMax) {
+    const shieldMax = this.player.shieldMax;
+    if (shieldMax > 0) {
+      if (this.player.shield < shieldMax) {
         this._shieldRegenTimer += dt;
         if (this._shieldRegenTimer >= SHIELD_REGEN_INTERVAL) {
-          this.player.shield = stats.shieldMax;
+          this.player.shield = shieldMax;
           this._shieldRegenTimer = 0;
         }
       } else {
@@ -213,8 +215,7 @@ export class Game {
 
   /** Обновление дропов: движение к игроку (магнит) и подбор. */
   _updateItems(dt) {
-    const stats = this.playerStats;
-    const magnetRadius = stats?.magnetRadius || 0;
+    const magnetRadius = this.player.magnetRadius;
     const pickupRadius = 18 + magnetRadius;
 
     for (let i = this.itemPickups.length - 1; i >= 0; i--) {
@@ -236,8 +237,7 @@ export class Game {
   /** Очередь взрывов от Explosive Core: цепная обработка с предохранителем. */
   _processExplosions() {
     if (this._pendingExplosions.length === 0) return;
-    const stats = this.playerStats;
-    if (!stats || stats.explosiveRadius <= 0) {
+    if (this.player.explosiveRadius <= 0) {
       this._pendingExplosions.length = 0;
       return;
     }
@@ -275,12 +275,19 @@ export class Game {
     this._pendingExplosions.length = 0;
   }
 
-  /** Цепная молния Electric Core. */
+  /**
+   * Цепная молния Electric Core.
+   * Один и тот же враг не получает молнию чаще CHAIN_TARGET_COOLDOWN —
+   * защита от «спама» дробовиком.
+   */
   _chainLightning(source, damage, radius) {
+    const now = this.runTime;
+
     let best = null;
     let bestDist = radius;
     for (const e of this.enemies) {
       if (e.isDead || e === source) continue;
+      if (e._chainCooldownUntil > now) continue;
       const dist = Math.hypot(e.x - source.x, e.y - source.y);
       if (dist < bestDist) {
         bestDist = dist;
@@ -289,6 +296,7 @@ export class Game {
     }
     if (!best) return;
 
+    best._chainCooldownUntil = now + CHAIN_TARGET_COOLDOWN;
     best.takeDamage(damage);
     this.effects.spawnHitSpark(best.x, best.y, Math.atan2(best.y - source.y, best.x - source.x));
 
@@ -637,12 +645,12 @@ export class Game {
 
     this._rollItemDrop(enemy);
 
-    if (this.playerStats?.explosiveRadius > 0 && this.playerStats.explosiveDamage > 0) {
+    if (this.player.explosiveRadius > 0 && this.player.explosiveDamage > 0) {
       this._pendingExplosions.push({
         x: enemy.x,
         y: enemy.y,
-        radius: this.playerStats.explosiveRadius,
-        damage: this.playerStats.explosiveDamage,
+        radius: this.player.explosiveRadius,
+        damage: this.player.explosiveDamage,
       });
     }
   }
@@ -705,9 +713,9 @@ export class Game {
             this.sound.playHit();
 
             // Electric Core: шанс цепной молнии
-            if (this.playerStats?.chainChance > 0 &&
-                Math.random() < this.playerStats.chainChance) {
-              this._chainLightning(e, this.playerStats.chainDamage, this.playerStats.chainRadius);
+            if (this.player.chainChance > 0 &&
+                Math.random() < this.player.chainChance) {
+              this._chainLightning(e, this.player.chainDamage, this.player.chainRadius);
             }
 
             if (e.isDead) {

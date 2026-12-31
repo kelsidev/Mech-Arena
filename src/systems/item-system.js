@@ -22,22 +22,33 @@ export class ItemSystem {
   has(itemId)     { return this.owned.has(itemId); }
   getStacks(id)   { return this.owned.get(id) || 0; }
 
-  /** Плоский список всех активных модификаторов (с учётом стаков). */
-  getModifiers() {
+  /**
+   * Плоский список всех активных модификаторов (с учётом стаков).
+   * @param {string|null} weaponKey — если задан, включаются только модификаторы
+   *   без weaponKey (общие) или с совпадающим weaponKey. null/undefined —
+   *   возвращаются только модификаторы без weaponKey (контекст игрока).
+   */
+  getModifiers(weaponKey = null) {
     const mods = [];
     for (const [id, stacks] of this.owned) {
       const def = ITEMS[id];
       if (!def?.modifiers) continue;
       for (const m of def.modifiers) {
+        if (m.weaponKey && m.weaponKey !== weaponKey) continue;
         mods.push({ ...m, value: this._scale(m, stacks) });
       }
     }
     return mods;
   }
 
+  /**
+   * Масштабирование модификатора стаками.
+   * add:  value * stacks
+   * mult: 1 + (value - 1) * stacks — аддитивно, как «+X% за стак».
+   */
   _scale(m, stacks) {
     if (m.op === 'add')  return m.value * stacks;
-    if (m.op === 'mult') return Math.pow(m.value, stacks);
+    if (m.op === 'mult') return 1 + (m.value - 1) * stacks;
     return m.value;
   }
 

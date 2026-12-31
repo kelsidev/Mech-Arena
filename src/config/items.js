@@ -1,7 +1,10 @@
 // Каталог предметов и модификаторов для Mech Arena.
-// Модификатор: { target, op, value }. target — путь в статах
+// Модификатор: { target, op, value, weaponKey? }. target — путь в статах
 // (weapon.* или player.*). op: add | mult | clamp | clampMin | set.
-// Стаки: add умножается на стаки, mult возводится в степень стаков.
+// weaponKey (опционально): если задан — модификатор применяется только к
+// указанному стволу (например, 'shotgun'). Без weaponKey — ко всем стволам.
+// Стаки: add умножается на стаки, mult прибавляет (value - 1) за каждый стак.
+//   Пример: mult 1.20 × 3 стака = 1 + 0.20*3 = 1.60 (+60%).
 
 export const ITEM_RARITY = {
   common: { key: 'common', label: 'Обычный',   color: '#8a90a0', border: '#5a5f6a', weight: 60 },
@@ -49,14 +52,14 @@ export const ITEMS = {
       { target: 'weapon.fireRate', op: 'mult', value: 0.90 },
     ],
   },
-  // === Оружие: разброс / дробь ===
+  // === Оружие: разброс / дробь (только дробовик) ===
   scatter_shot: {
     id: 'scatter_shot', name: 'Scatter Shot',
-    desc: '+2 дробины, +20% разброса',
+    desc: 'Дробовик: +2 дробины, +20% разброса',
     rarity: 'rare', type: 'weaponMod', maxStacks: 1,
     modifiers: [
-      { target: 'weapon.pellets', op: 'add', value: 2 },
-      { target: 'weapon.spread', op: 'mult', value: 1.20 },
+      { target: 'weapon.pellets', op: 'add', value: 2, weaponKey: 'shotgun' },
+      { target: 'weapon.spread', op: 'mult', value: 1.20, weaponKey: 'shotgun' },
     ],
   },
   // === Оружие: перезарядка ===

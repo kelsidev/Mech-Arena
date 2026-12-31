@@ -29,10 +29,13 @@ export class Weapon {
    * Применить итоговые статы (из ModifierSystem).
    * Сохраняет runtime-состояние: cooldown, ammo, reloading.
    * При изменении magazineSize — клампит боезапас.
+   * При изменении reloadTime во время перезарядки — пересчитывает остаток
+   * таймера пропорционально прогрессу.
    * Значения санитизируются (минимумы/целые) — защита от экстремальных билдов.
    */
   applyStats(stats) {
     const prevMagazine = this.magazineSize;
+    const prevReloadTime = this.reloadTime;
 
     this.name         = stats.name ?? this.name;
     this.fireRate     = Math.max(0.1, stats.fireRate ?? this.fireRate);
@@ -51,6 +54,13 @@ export class Weapon {
 
     if (this.magazineSize !== prevMagazine) {
       this.ammo = Math.min(this.ammo, this.magazineSize);
+    }
+
+    // Перезарядка уже идёт, а время перезарядки изменилось (например, подобрали
+    // Quick Reload в паузе). Сохраняем прогресс в долях и пересчитываем остаток.
+    if (this.reloading && prevReloadTime > 0 && this.reloadTime !== prevReloadTime) {
+      const progress = Math.min(1, Math.max(0, 1 - this.reloadTimer / prevReloadTime));
+      this.reloadTimer = this.reloadTime * (1 - progress);
     }
   }
 
@@ -72,7 +82,7 @@ export class Weapon {
   }
 
   getReloadProgress() {
-    if (!this.reloading) return 0;
+    if (!this.reloading || this.reloadTime <= 0) return 0;
     return 1 - this.reloadTimer / this.reloadTime;
   }
 

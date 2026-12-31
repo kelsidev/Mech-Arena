@@ -15,6 +15,15 @@ export class Player {
     this.invulnerable = false;
     this.hitFlash = 0;
 
+    // Производные статы от модулей (заполняются applyStats).
+    this.healPerSecond = 0;
+    this.magnetRadius = 0;
+    this.chainChance = 0;
+    this.chainDamage = 0;
+    this.chainRadius = 0;
+    this.explosiveDamage = 0;
+    this.explosiveRadius = 0;
+
     this.angle = 0;
     this.facing8 = 0;
     this.aimAngle = null;
@@ -35,6 +44,15 @@ export class Player {
     this.speed = stats.speed ?? this.speed;
     this.maxHp = stats.maxHp ?? this.maxHp;
     this.shieldMax = stats.shieldMax ?? 0;
+
+    // Производные статы от модулей — единый источник правды для любого кода.
+    this.healPerSecond   = stats.healPerSecond   ?? 0;
+    this.magnetRadius    = stats.magnetRadius    ?? 0;
+    this.chainChance     = stats.chainChance     ?? 0;
+    this.chainDamage     = stats.chainDamage     ?? 0;
+    this.chainRadius     = stats.chainRadius     ?? 0;
+    this.explosiveDamage = stats.explosiveDamage ?? 0;
+    this.explosiveRadius = stats.explosiveRadius ?? 0;
 
     // Прирост максимального HP сразу лечит на дельту (feel-good при подборе).
     if (this.maxHp > prevMaxHp) {
