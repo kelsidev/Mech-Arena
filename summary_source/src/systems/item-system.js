@@ -19,18 +19,34 @@ export class ItemSystem {
     return true;
   }
 
-  has(itemId)     { return this.owned.has(itemId); }
-  getStacks(id)   { return this.owned.get(id) || 0; }
+  has(itemId)   { return this.owned.has(itemId); }
+  getStacks(id) { return this.owned.get(id) || 0; }
 
   /**
-   * Плоский список всех активных модификаторов (с учётом стаков).
-   * @param {string|null} weaponKey — если задан, включаются только модификаторы
-   *   без weaponKey (общие) или с совпадающим weaponKey. null/undefined —
-   *   возвращаются только модификаторы без weaponKey (контекст игрока).
+   * Плоский список активных модификаторов (с учётом стаков).
+   * @param {string|null} weaponKey — контекст оружия. null — только общие.
+   * @param {string[]|null} activeItemIds — если задан массив, учитываются
+   *   только перечисленные предметы (для системы слотов).
+   *   null/undefined — все owned (обратная совместимость).
    */
-  getModifiers(weaponKey = null) {
+  getModifiers(weaponKey = null, activeItemIds = null) {
     const mods = [];
-    for (const [id, stacks] of this.owned) {
+    let entries;
+
+    if (activeItemIds) {
+      const seen = new Set();
+      entries = [];
+      for (const id of activeItemIds) {
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        const stacks = this.owned.get(id) || 0;
+        if (stacks > 0) entries.push([id, stacks]);
+      }
+    } else {
+      entries = this.owned.entries();
+    }
+
+    for (const [id, stacks] of entries) {
       const def = ITEMS[id];
       if (!def?.modifiers) continue;
       for (const m of def.modifiers) {
@@ -39,6 +55,21 @@ export class ItemSystem {
       }
     }
     return mods;
+  }
+
+  /**
+   * Предметы в инвентаре, не входящие в список экипированных.
+   * @param {string[]} equippedIds
+   * @returns {Array<[string, number]>}
+   */
+  getUnequippedEntries(equippedIds = []) {
+    const equipped = new Set(equippedIds);
+    const result = [];
+    for (const [id, stacks] of this.owned) {
+      if (equipped.has(id)) continue;
+      if (stacks > 0) result.push([id, stacks]);
+    }
+    return result;
   }
 
   /**

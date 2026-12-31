@@ -1,6 +1,6 @@
 import { CONFIG } from '../config/config.js';
 import { ITEMS, ITEM_RARITY } from '../config/items.js';
-import { getWeaponSlotRect, getChoiceRect } from '../utils/ui-layout.js';
+import { getWeaponSlotRect, getChoiceRect, getEquipSlotRect, INVENTORY_GRID } from '../utils/ui-layout.js';
 import { WAVE_STATE } from '../game/wave-manager.js';
 
 export class HudRenderer {
@@ -14,6 +14,7 @@ export class HudRenderer {
     this._renderHealthBar(ctx);
     this._renderScrap(ctx);
     this._renderWeaponBar(ctx);
+    this._renderEquipmentSlots(ctx);
     this._renderWeaponStats(ctx);
     this._renderInventory(ctx);
     this._renderJoystick(ctx);
@@ -205,7 +206,6 @@ export class HudRenderer {
     ctx.lineWidth = 1;
     ctx.strokeRect(barX - 0.5, barY - 0.5, barW + 1, barH + 1);
 
-    // Щит — тонкая синяя полоса сверху.
     if (g.player.shieldMax > 0) {
       const sr = g.player.shieldMax > 0 ? g.player.shield / g.player.shieldMax : 0;
       ctx.fillStyle = 'rgba(74, 157, 232, 0.25)';
@@ -294,6 +294,72 @@ export class HudRenderer {
     }
   }
 
+  /** Панель слотов оборудования. Клик по экипированному слоту — снять. */
+  _renderEquipmentSlots(ctx) {
+    const g = this.game;
+    const eq = g.equipmentSystem;
+    if (!eq) return;
+    const defs = eq.getSlotDefinitions();
+
+    ctx.textBaseline = 'top';
+
+    for (let i = 0; i < defs.length; i++) {
+      const slotDef = defs[i];
+      const r = getEquipSlotRect(i);
+      const { x, y, w, h } = r;
+      const itemId = eq.getSlotItem(slotDef.key);
+      const itemDef = itemId ? ITEMS[itemId] : null;
+      const rarity = itemDef ? ITEM_RARITY[itemDef.rarity] : null;
+
+      // Фон
+      ctx.fillStyle = itemDef ? 'rgba(20, 25, 35, 0.85)' : 'rgba(0, 0, 0, 0.5)';
+      ctx.fillRect(x, y, w, h);
+
+      // Рамка
+      ctx.strokeStyle = rarity ? rarity.border : '#2a2f3a';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+
+      // Метка типа слота
+      ctx.font = '5px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#5a5f6a';
+      ctx.fillText(slotDef.label, x + 2, y + 1);
+
+      if (itemDef) {
+        // Цветная полоса редкости снизу
+        ctx.fillStyle = rarity.color;
+        ctx.fillRect(x + 1, y + h - 3, w - 2, 2);
+
+        // Название предмета
+        ctx.font = 'bold 6px monospace';
+        ctx.fillStyle = '#fff6d0';
+        const maxChars = 11;
+        const name = itemDef.name.length > maxChars
+          ? itemDef.name.slice(0, maxChars)
+          : itemDef.name;
+        ctx.fillText(name, x + 2, y + 7);
+
+        // Стаки
+        const stacks = g.itemSystem.getStacks(itemId);
+        if (stacks > 1) {
+          ctx.font = 'bold 5px monospace';
+          ctx.textAlign = 'right';
+          ctx.fillStyle = '#e8b44a';
+          ctx.fillText(`x${stacks}`, x + w - 2, y + 1);
+          ctx.textAlign = 'left';
+        }
+      } else {
+        ctx.font = '5px monospace';
+        ctx.fillStyle = '#3d4653';
+        ctx.fillText('—', x + 2, y + 7);
+      }
+    }
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+  }
+
   _renderWeaponStats(ctx) {
     const g = this.game;
     const w = g.weapon;
@@ -357,20 +423,22 @@ export class HudRenderer {
     ctx.textBaseline = 'top';
   }
 
-  /** Панель инвентаря: цветные ячейки по редкости + счётчик стаков. */
+  /**
+   * Панель инвентаря: только НЕэкипированные предметы (экипированные
+   * отображаются в панели слотов). Клик по предмету — экипировать.
+   */
   _renderInventory(ctx) {
     const g = this.game;
-    const entries = Array.from(g.itemSystem.owned.entries());
+    const equippedIds = g.equipmentSystem.getEquippedItemIds();
+    const entries = g.itemSystem.getUnequippedEntries(equippedIds);
     if (entries.length === 0) return;
 
-    const cellW = 22;
-    const cellH = 22;
-    const cols = 6;
-    const rows = Math.ceil(entries.length / cols);
+    const { cellW, cellH, cols, padY, padRight, innerPad } = INVENTORY_GRID;
     const panelW = cols * cellW + 4;
+    const rows = Math.ceil(entries.length / cols);
     const panelH = rows * cellH + 4;
-    const x = CONFIG.baseWidth - panelW - 6;
-    const y = 108;
+    const x = CONFIG.baseWidth - panelW - padRight;
+    const y = padY;
 
     ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
     ctx.fillRect(x, y, panelW, panelH);
@@ -383,8 +451,8 @@ export class HudRenderer {
       const def = ITEMS[id];
       if (!def) { idx++; continue; }
       const rarity = ITEM_RARITY[def.rarity];
-      const cx = x + 2 + (idx % cols) * cellW;
-      const cy = y + 2 + Math.floor(idx / cols) * cellH;
+      const cx = x + innerPad + (idx % cols) * cellW;
+      const cy = y + innerPad + Math.floor(idx / cols) * cellH;
 
       ctx.fillStyle = rarity.border;
       ctx.fillRect(cx, cy, cellW - 2, cellH - 2);
@@ -404,7 +472,6 @@ export class HudRenderer {
     ctx.textBaseline = 'top';
   }
 
-  /** UI выбора улучшений (между волнами): мультивыбор карточек. */
   _renderChoiceUI(ctx) {
     const choice = this.game.pendingChoice;
     if (!choice) return;
@@ -444,32 +511,26 @@ export class HudRenderer {
     const choice = this.game.pendingChoice;
     const isPicked = !!choice?.picked?.has(index);
 
-    // Фон
     ctx.fillStyle = isPicked ? 'rgba(15, 20, 25, 0.55)' : 'rgba(15, 20, 25, 0.95)';
     ctx.fillRect(x, y, w, h);
 
-    // Рамка
     ctx.strokeStyle = isPicked ? '#3d4653' : rarity.border;
     ctx.lineWidth = 2;
     ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
 
-    // Полоса редкости
     ctx.fillStyle = isPicked ? '#3d4653' : rarity.color;
     ctx.fillRect(x + 2, y + 2, w - 4, 4);
 
-    // Индекс
     ctx.font = 'bold 9px monospace';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.fillStyle = isPicked ? '#5a5f6a' : rarity.color;
     ctx.fillText(`[${index + 1}]`, x + 4, y + 8);
 
-    // Название
     ctx.font = 'bold 8px monospace';
     ctx.fillStyle = isPicked ? '#8a90a0' : '#fff6d0';
     ctx.fillText(item.name, x + 4, y + 22);
 
-    // Текущие стаки
     const stacks = this.game.itemSystem.getStacks(item.id);
     if (stacks > 0) {
       ctx.font = '7px monospace';
@@ -479,12 +540,10 @@ export class HudRenderer {
       ctx.textAlign = 'left';
     }
 
-    // Описание
     ctx.font = '7px monospace';
     ctx.fillStyle = isPicked ? '#5a5f6a' : '#8a90a0';
     this._wrapText(ctx, item.desc, x + 4, y + 34, w - 8, 8);
 
-    // Наложение «ВЫБРАНО»
     if (isPicked) {
       ctx.fillStyle = 'rgba(78, 195, 107, 0.18)';
       ctx.fillRect(x + 1, y + 1, w - 2, h - 2);

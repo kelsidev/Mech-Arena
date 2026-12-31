@@ -2,7 +2,13 @@ import { CONFIG } from '../config/config.js';
 import { WEAPONS } from '../config/weapons.js';
 import { ITEMS, ITEM_RARITY } from '../config/items.js';
 import { clamp } from '../utils/math.js';
-import { getWeaponSlotRect, getChoiceRect } from '../utils/ui-layout.js';
+import {
+  getWeaponSlotRect,
+  getChoiceRect,
+  getEquipSlotRect,
+  getInventoryCellRect,
+  INVENTORY_GRID,
+} from '../utils/ui-layout.js';
 import { Player } from '../entities/player.js';
 import { Weapon } from '../entities/weapon.js';
 import { ItemPickup } from '../entities/item-pickup.js';
@@ -13,6 +19,7 @@ import { SpawnManager } from './spawn-manager.js';
 import { WaveManager } from './wave-manager.js';
 import { ModifierSystem } from '../systems/modifier-system.js';
 import { ItemSystem, pickRandomItems } from '../systems/item-system.js';
+import { EquipmentSystem, SLOT_DEFINITIONS } from '../systems/equipment-system.js';
 
 const SHIELD_REGEN_INTERVAL = 8; // сек между восстановлениями щита
 const MAX_EXPLOSION_CHAIN = 5;   // предохранитель от бесконечной цепной реакции
@@ -43,8 +50,9 @@ export class Game {
 
     this._registerWeaponSlotButtons();
 
-    // Система предметов и модификаторов
+    // Система предметов, слотов и модификаторов
     this.itemSystem = new ItemSystem();
+    this.equipmentSystem = new EquipmentSystem();
     this.modifierSystem = new ModifierSystem();
     this.itemPickups = [];
     this.pendingChoice = null;
@@ -54,6 +62,7 @@ export class Game {
     this.weaponStats = {};
     this._recomputeStats();
     this._registerChoiceButtons();
+    this._registerEquipmentButtons();
 
     this.bullets = [];
     this.muzzleFlash = 0;
@@ -97,11 +106,12 @@ export class Game {
   // === Статы и предметы ===
 
   /**
-   * Пересчитать итоговые статы из базы + модификаторов инвентаря.
-   * Применяет к player и ко всем оружиям.
+   * Пересчитать итоговые статы из базы + модификаторов ЭКИПИРОВАННЫХ предметов.
    * Модификаторы с weaponKey фильтруются: применяются только к своему стволу.
    */
   _recomputeStats() {
+    const equippedIds = this.equipmentSystem.getEquippedItemIds();
+
     // --- Игрок ---
     const playerBase = {
       speed: CONFIG.playerSpeed,
@@ -115,7 +125,7 @@ export class Game {
       explosiveDamage: 0,
       explosiveRadius: 0,
     };
-    const playerMods = this.itemSystem.getModifiers(null);
+    const playerMods = this.itemSystem.getModifiers(null, equippedIds);
     this.playerStats = this.modifierSystem.resolve({ player: playerBase }, playerMods).player;
     this.player.applyStats(this.playerStats);
 
@@ -138,11 +148,24 @@ export class Game {
         pierce:       !!WEAPONS[key].pierce,
         pierceCount:  WEAPONS[key].pierceCount ?? 0,
       };
-      const mods = this.itemSystem.getModifiers(key);
+      const mods = this.itemSystem.getModifiers(key, equippedIds);
       const resolved = this.modifierSystem.resolve({ weapon: base }, mods).weapon;
       this.weaponStats[key] = resolved;
       this.weapons[key].applyStats(resolved);
     }
+  }
+
+  /**
+   * Выдать предмет игроку: в инвентарь + автоэкипировка (если есть
+   * свободный слот подходящего типа) + пересчёт статов.
+   * @returns {boolean} true, если предмет был добавлен (не maxStacks).
+   */
+  _grantItem(itemId) {
+    const added = this.itemSystem.addItem(itemId);
+    if (!added) return false;
+    this.equipmentSystem.autoEquip(itemId);
+    this._recomputeStats();
+    return true;
   }
 
   _registerChoiceButtons() {
@@ -156,9 +179,65 @@ export class Game {
   }
 
   /**
+   * Регистрация кликов по слотам оборудования (статичные позиции)
+   * и по ячейкам инвентаря (динамическое содержимое — обработчик
+   * смотрит актуальный список неэкипированных предметов).
+   */
+  _registerEquipmentButtons() {
+    const defs = this.equipmentSystem.getSlotDefinitions();
+    for (let i = 0; i < defs.length; i++) {
+      const slotDef = defs[i];
+      const r = getEquipSlotRect(i);
+      this.input.addUIButton(r.x, r.y, r.w, r.h, () => {
+        this._onEquipSlotClick(slotDef.key);
+      });
+    }
+
+    const maxCells = INVENTORY_GRID.maxCells;
+    for (let i = 0; i < maxCells; i++) {
+      const r = getInventoryCellRect(i);
+      this.input.addUIButton(r.x, r.y, r.w, r.h, () => {
+        this._onInventoryCellClick(i);
+      });
+    }
+  }
+
+  _onEquipSlotClick(slotKey) {
+    const res = this.equipmentSystem.unequip(slotKey);
+    if (res.ok) this._recomputeStats();
+  }
+
+  _onInventoryCellClick(index) {
+    const equippedIds = this.equipmentSystem.getEquippedItemIds();
+    const unequipped = this.itemSystem.getUnequippedEntries(equippedIds);
+    const entry = unequipped[index];
+    if (!entry) return;
+
+    const [itemId] = entry;
+    const def = ITEMS[itemId];
+    if (!def) return;
+
+    const slotsOfType = SLOT_DEFINITIONS.filter(s => s.type === def.type);
+    if (slotsOfType.length === 0) return;
+
+    // Приоритет — свободный слот типа; иначе свап с первым слотом типа.
+    let targetKey = null;
+    for (const s of slotsOfType) {
+      if (this.equipmentSystem.getSlotItem(s.key) === null) {
+        targetKey = s.key;
+        break;
+      }
+    }
+    if (!targetKey) targetKey = slotsOfType[0].key;
+
+    const res = this.equipmentSystem.equip(itemId, targetKey);
+    if (res.ok) this._recomputeStats();
+  }
+
+  /**
    * Мультивыбор улучшений в паузе между волнами.
    * Каждый клик/клавиша 1/2/3 добавляет предмет (стаки растут),
-   * пока не исчерпан лимит picksLeft. Карточка после выбора блокируется.
+   * пока не исчерпан лимит picksLeft.
    */
   _selectChoice(index) {
     const pc = this.pendingChoice;
@@ -169,10 +248,8 @@ export class Game {
     const item = pc.items[index];
     if (!item) return;
 
-    const added = this.itemSystem.addItem(item.id);
+    const added = this._grantItem(item.id);
     if (!added) return; // предмет уже достиг maxStacks (защита)
-
-    this._recomputeStats();
 
     pc.picked.add(index);
     pc.picksLeft -= 1;
@@ -226,8 +303,7 @@ export class Game {
 
       const dist = Math.hypot(this.player.x - item.x, this.player.y - item.y);
       if (dist <= pickupRadius) {
-        this.itemSystem.addItem(item.itemId);
-        this._recomputeStats();
+        this._grantItem(item.itemId);
         this.effects.spawnHitSpark(item.x, item.y, 0);
         this.itemPickups.splice(i, 1);
       }
@@ -262,7 +338,6 @@ export class Game {
         }
       }
 
-      // Удалить убитых взрывами
       for (let i = this.enemies.length - 1; i >= 0; i--) {
         const e = this.enemies[i];
         if (e.isDead) {
@@ -275,11 +350,6 @@ export class Game {
     this._pendingExplosions.length = 0;
   }
 
-  /**
-   * Цепная молния Electric Core.
-   * Один и тот же враг не получает молнию чаще CHAIN_TARGET_COOLDOWN —
-   * защита от «спама» дробовиком.
-   */
   _chainLightning(source, damage, radius) {
     const now = this.runTime;
 
@@ -370,7 +440,6 @@ export class Game {
   }
 
   update(dt) {
-    // Забег завершён (победа).
     if (this.waveManager.isComplete) {
       this._updateVictory(dt);
       this.effects.update(dt);
@@ -378,7 +447,6 @@ export class Game {
       return;
     }
 
-    // Пауза на выбор улучшения между волнами.
     if (this.pendingChoice) {
       if (this.input.wasPressed('Digit1')) this._selectChoice(0);
       if (this.input.wasPressed('Digit2')) this._selectChoice(1);
@@ -397,7 +465,7 @@ export class Game {
     const playerShieldBefore = this.player.shield;
     const wasPlayerDead = this.player.isDead;
 
-    // [Stage 10] отладочные клавиши — убрать/вынести в debug-режим
+    // [Stage 10] отладочные клавиши
     if (this.input.wasPressed('KeyH')) this.player.takeDamage(10);
     if (this.input.wasPressed('KeyJ')) this.player.heal(10);
     if (this.input.wasPressed('KeyK')) this.player.takeDamage(this.player.maxHp);
@@ -519,7 +587,6 @@ export class Game {
       console.log('[Items] Нет доступных предметов — пропускаем выбор.');
       return;
     }
-    // Лимит выбираемых улучшений за паузу (настраивается в CONFIG).
     const picksTotal = Math.min(CONFIG.picksPerIntermission ?? 2, items.length);
     this.pendingChoice = {
       items,
@@ -712,7 +779,6 @@ export class Game {
 
             this.sound.playHit();
 
-            // Electric Core: шанс цепной молнии
             if (this.player.chainChance > 0 &&
                 Math.random() < this.player.chainChance) {
               this._chainLightning(e, this.player.chainDamage, this.player.chainRadius);
@@ -748,20 +814,18 @@ export class Game {
   }
 
   restartRun() {
-    // 1. Очистка мира.
     this.enemies.length = 0;
     this.bullets.length = 0;
     this.effects.clear();
     this.itemPickups.length = 0;
 
-    // 2. Сброс предметов и пересчёт статов (до revive — чтобы maxHp был базовым).
     this.itemSystem.reset();
+    this.equipmentSystem.reset();
     this.pendingChoice = null;
     this._pendingExplosions = [];
     this._shieldRegenTimer = 0;
     this._recomputeStats();
 
-    // 3. Игрок — в центр, полное HP, дефолтный угол.
     this.player.revive();
     this.player.x = this.world.width / 2;
     this.player.y = this.world.height / 2;
@@ -769,7 +833,6 @@ export class Game {
     this.player.facing8 = 0;
     this.player.aimAngle = null;
 
-    // 4. Локальные таймеры/флаги Game.
     this.deathTimer = 0;
     this.muzzleFlash = 0;
     this.scrap = 0;
@@ -778,13 +841,11 @@ export class Game {
     this.victoryTimer = 0;
     this._victoryFireLatch = false;
 
-    // 5. Оружие — полные магазины, без перезарядки, дефолтное в руках.
     for (const w of Object.values(this.weapons)) {
       w.reset();
     }
     this.currentWeaponKey = 'machineGun';
 
-    // 6. Волны — полный сброс.
     this.waveManager.reset();
   }
 
