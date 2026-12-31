@@ -12,6 +12,10 @@ import { Enemy } from '../entities/enemy.js';
  * по одному с интервалом spec.spawnIntervalMult * CONFIG.waveSpawnInterval,
  * выбирая безопасную точку (не рядом с игроком и не поверх других врагов).
  *
+ * Поддерживает типы врагов через spec.scoutCount: до этого количества
+ * из общего spec.enemies будут разведчиками (scout), остальные — chaser.
+ * Выбор типа — вероятностный, с форсированием квоты к концу волны.
+ *
  * Не мутирует массив enemies — возвращает массив созданных Enemy.
  *
  * Интерфейс:
@@ -41,6 +45,7 @@ export class SpawnManager {
     this.totalWaves = 0;     // совместимость со старым API
     this.totalToSpawn = 0;
     this.enemiesToSpawn = 0;
+    this.scoutsToSpawn = 0;  // сколько ещё разведчиков осталось выдать
     this.spawnTimer = 0;
     this.spawnInterval = CONFIG.waveSpawnInterval;
   }
@@ -54,7 +59,7 @@ export class SpawnManager {
 
   /**
    * Задать спеку текущей волны.
-   * @param {{enemies:number, hpMult?:number, speedMult?:number,
+   * @param {{enemies:number, scoutCount?:number, hpMult?:number, speedMult?:number,
    *          spawnIntervalMult?:number, contactDamage?:number,
    *          attackCooldownDuration?:number, isBoss?:boolean, label?:string}} spec
    * @param {number} [waveNumber=0]
@@ -66,6 +71,7 @@ export class SpawnManager {
     this.totalWaves = totalWaves;
     this.totalToSpawn = spec.enemies ?? 0;
     this.enemiesToSpawn = this.totalToSpawn;
+    this.scoutsToSpawn = Math.min(this.totalToSpawn, spec.scoutCount ?? 0);
 
     // Свой интервал на волну (меньше 1 = спавн плотнее).
     const mult = spec.spawnIntervalMult ?? 1;
@@ -115,10 +121,15 @@ export class SpawnManager {
     const point = this._pickPoint(player, enemies, world);
     if (!point) return [];
 
+    // Тип выбираем ДО декремента enemiesToSpawn, чтобы вероятность
+    // считалась от полного числа оставшихся слотов (включая текущий).
+    const type = this._pickEnemyType();
+    if (type === 'scout') this.scoutsToSpawn--;
+
     this.spawnTimer = 0;
     this.enemiesToSpawn--;
 
-    const enemy = this._createEnemy(point.x, point.y);
+    const enemy = this._createEnemy(point.x, point.y, type);
 
     if (effects && typeof effects.spawnSpawnFlash === 'function') {
       effects.spawnSpawnFlash(point.x, point.y);
@@ -127,19 +138,34 @@ export class SpawnManager {
     return [enemy];
   }
 
-  /** Создание врага с учётом множителей текущей волны. */
-  _createEnemy(x, y) {
+  /**
+   * Выбор типа врага для очередного спавна.
+   * - Нет квоты разведчиков → chaser.
+   * - Оставшихся слотов ровно столько же, сколько разведчиков → форсим scout.
+   * - Иначе вероятность = scoutsToSpawn / enemiesToSpawn.
+   */
+  _pickEnemyType() {
+    if (this.scoutsToSpawn <= 0) return 'chaser';
+    if (this.scoutsToSpawn >= this.enemiesToSpawn) return 'scout';
+    return Math.random() < this.scoutsToSpawn / this.enemiesToSpawn
+      ? 'scout'
+      : 'chaser';
+  }
+
+  /** Создание врага с учётом множителей текущей волны и типа. */
+  _createEnemy(x, y, type = 'chaser') {
     const spec = this.activeSpec;
     const maxHp = CONFIG.enemyMaxHp * (spec.hpMult ?? 1);
     const speed = CONFIG.enemySpeed * (spec.speedMult ?? 1);
 
-    const opts = { maxHp, speed };
+    // Тип-множители (speedMult/hpMult/...) применяются в Enemy конструкторе
+    // поверх уже переданных волновых значений. Здесь передаём только type.
+    const opts = { maxHp, speed, type };
     if (spec.contactDamage != null) opts.contactDamage = spec.contactDamage;
     if (spec.attackCooldownDuration != null) {
       opts.attackCooldownDuration = spec.attackCooldownDuration;
     }
 
-    // Позже: если spec.enemyType или spec.isBoss — создавать спец. класс.
     return new Enemy(x, y, opts);
   }
 

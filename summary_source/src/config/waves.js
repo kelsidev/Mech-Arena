@@ -5,7 +5,8 @@
 // как totalWaves).
 //
 // Поля определения волны:
-//   enemies               — количество врагов в волне
+//   enemies               — общее количество врагов в волне
+//   scoutCount            — сколько из них — разведчики (scout); остальные — chaser
 //   hpMult                — множитель HP (от CONFIG.enemyMaxHp)
 //   speedMult             — множитель скорости (от CONFIG.enemySpeed)
 //   spawnIntervalMult     — множитель интервала спавна (от CONFIG.waveSpawnInterval);
@@ -27,6 +28,11 @@ export const WAVE_SCALING = {
   spawnIntervalMult: { base: 1.0, growth: -0.05, min: 0.4 }, // спавн плотнее
   contactDamage: { base: 10, growth: 1.5, cap: 40 },    // +1.5 урона за волну
   attackCooldown: { base: 0.5, growth: -0.015, min: 0.2 }, // атакует чаще
+
+  // Доля разведчиков (scout) среди врагов волны.
+  // base=0 → на 1-й волне только chaser'ы (обучение базе).
+  // growth=0.06 за волну, cap=0.5 — к 10-й волне до половины состава.
+  scout: { base: 0, growth: 0.06, cap: 0.5 },
 
   boss: {
     every: 5,          // каждая N-я волна — босс (0 = отключить)
@@ -56,10 +62,15 @@ export function getWaveDefinition(waveNum) {
   const attackCooldownDuration = Math.max(s.attackCooldown.min,
     +(s.attackCooldown.base + s.attackCooldown.growth * t).toFixed(3));
 
+  // Доля разведчиков → абсолютное количество (не больше общего числа врагов).
+  const scoutRatio = Math.min(s.scout.cap, +(s.scout.base + s.scout.growth * t).toFixed(3));
+  const scoutCount = Math.min(enemies, Math.round(enemies * scoutRatio));
+
   const isBoss = s.boss.every > 0 && n % s.boss.every === 0;
 
   const def = {
     enemies,
+    scoutCount,
     hpMult: isBoss ? +(hpMult * s.boss.hpMult).toFixed(3) : hpMult,
     speedMult: isBoss ? +(speedMult * s.boss.speedMult).toFixed(3) : speedMult,
     spawnIntervalMult,

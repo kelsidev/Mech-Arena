@@ -71,3 +71,34 @@ export const CANNON_OFFSETS = [
   { x:  0, y: -7 },
   { x:  5, y: -5 },
 ];
+
+// Типы врагов. Множители применяются в Enemy поверх волновых значений
+// (maxHp/speed/contactDamage/attackCooldownDuration из SpawnManager).
+// Цвета используются в Enemy.render для визуального различения на арене.
+//
+// chaser — базовый преследователь (все множители 1.0, текущие цвета).
+// scout  — быстрый разведчик: быстрее, хрупче, чаще бьёт, но слабее за удар.
+//          Дополнительно в Enemy.update для scout включено «змейкое»
+//          боковое колебание направления (см. weave).
+export const ENEMY_TYPES = {
+  chaser: {
+    speedMult: 1.0,
+    hpMult: 1.0,
+    attackCooldownMult: 1.0,
+    contactDamageMult: 1.0,
+    bodyColor: '#4a2d2d',
+    bodyColorInner: '#5c3a3a',
+    accentColor: '#8c2d2d',
+    eyeColor: '#ffb0b0',
+  },
+  scout: {
+    speedMult: 1.5,
+    hpMult: 0.65,
+    attackCooldownMult: 0.7,
+    contactDamageMult: 0.85,
+    bodyColor: '#2d4a4a',
+    bodyColorInner: '#3a5c5c',
+    accentColor: '#2d8c8c',
+    eyeColor: '#b0ffff',
+  },
+};

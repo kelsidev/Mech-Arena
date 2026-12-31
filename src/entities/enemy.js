@@ -1,4 +1,4 @@
-import { CONFIG, CANNON_OFFSETS } from '../config/config.js';
+import { CONFIG, CANNON_OFFSETS, ENEMY_TYPES } from '../config/config.js';
 import { clamp, angle8 } from '../utils/math.js';
 
 export class Enemy {
@@ -6,21 +6,25 @@ export class Enemy {
    * @param {number} x
    * @param {number} y
    * @param {{maxHp?: number, speed?: number, contactDamage?: number,
-   *          attackCooldownDuration?: number, reward?: number}} [opts]
+   *          attackCooldownDuration?: number, reward?: number,
+   *          type?: 'chaser' | 'scout'}} [opts]
    */
   constructor(x, y, opts = {}) {
+    this.type = opts.type ?? 'chaser';
+    const typeDef = ENEMY_TYPES[this.type] ?? ENEMY_TYPES.chaser;
+
     this.x = x;
     this.y = y;
     this.size = CONFIG.enemySize;
-    this.speed = opts.speed ?? CONFIG.enemySpeed;
+    this.speed = (opts.speed ?? CONFIG.enemySpeed) * typeDef.speedMult;
 
-    this.maxHp = Math.round(opts.maxHp ?? CONFIG.enemyMaxHp);
+    this.maxHp = Math.round((opts.maxHp ?? CONFIG.enemyMaxHp) * typeDef.hpMult);
     this.hp = this.maxHp;
     this.hitFlash = 0;
 
-    this.contactDamage = opts.contactDamage ?? 10;
+    this.contactDamage = Math.round((opts.contactDamage ?? 10) * typeDef.contactDamageMult);
     this.attackCooldown = 0;
-    this.attackCooldownDuration = opts.attackCooldownDuration ?? 0.5;
+    this.attackCooldownDuration = (opts.attackCooldownDuration ?? 0.5) * typeDef.attackCooldownMult;
 
     // Награда за уничтожение. Может быть переопределена через opts.reward
     // (например, для боссов/элиток из SpawnManager).
@@ -29,6 +33,10 @@ export class Enemy {
 
     this.moving = false;
     this.bobPhase = 0;
+
+    // Фаза «змейки» для scout. Инициализируется случайно, чтобы
+    // несколько разведчиков не колебались синхронно.
+    this.weavePhase = Math.random() * Math.PI * 2;
 
     this.angle = Math.PI;
     this.facing8 = 4;
@@ -70,6 +78,12 @@ export class Enemy {
 
     this.moving = false;
 
+    // Фаза «змейки» разведчика. Крутится всегда (независимо от движения),
+    // чтобы при возобновлении движения не сбрасывалась в одну и ту же точку.
+    if (this.type === 'scout') {
+      this.weavePhase += dt * 6;
+    }
+
     if (player && !player.isDead) {
       const dx = player.x - this.x;
       const dy = player.y - this.y;
@@ -82,9 +96,29 @@ export class Enemy {
         const contactDist = (this.size + player.size) / 2;
 
         if (dist > contactDist) {
+          let dirX = dx / dist;
+          let dirY = dy / dist;
+
+          // Разведчик идёт «змейкой»: к направлению к игроку добавляется
+          // боковое колебание. Даёт заметно отличающийся паттерн движения
+          // от прямого преследования (chaser). Вектор нормализуется, чтобы
+          // скорость шага оставалась предсказуемой.
+          if (this.type === 'scout') {
+            const wobble = Math.sin(this.weavePhase) * 0.5;
+            const perpX = -dirY;
+            const perpY =  dirX;
+            dirX += perpX * wobble;
+            dirY += perpY * wobble;
+            const len = Math.hypot(dirX, dirY);
+            if (len > 0.001) {
+              dirX /= len;
+              dirY /= len;
+            }
+          }
+
           const step = Math.min(this.speed * dt, dist - contactDist);
-          this.x += (dx / dist) * step;
-          this.y += (dy / dist) * step;
+          this.x += dirX * step;
+          this.y += dirY * step;
           this.moving = true;
         } else if (this.attackCooldown <= 0) {
           const dealt = player.takeDamage(this.contactDamage);
@@ -108,6 +142,7 @@ export class Enemy {
   render(ctx) {
     if (this.isDead) return;
 
+    const typeDef = ENEMY_TYPES[this.type] ?? ENEMY_TYPES.chaser;
     const x = Math.round(this.x);
     const baseY = Math.round(this.y);
     const half = this.size / 2;
@@ -120,17 +155,17 @@ export class Enemy {
 
     const flashed = this.hitFlash > 0;
 
-    ctx.fillStyle = flashed ? '#ffcccc' : '#4a2d2d';
+    ctx.fillStyle = flashed ? '#ffcccc' : typeDef.bodyColor;
     ctx.fillRect(x - half, y - half, this.size, this.size);
 
-    ctx.fillStyle = flashed ? '#ffffff' : '#5c3a3a';
+    ctx.fillStyle = flashed ? '#ffffff' : typeDef.bodyColorInner;
     ctx.fillRect(x - half + 1, y - half + 1, this.size - 2, this.size - 2);
 
     const c = CANNON_OFFSETS[this.facing8];
-    ctx.fillStyle = '#8c2d2d';
+    ctx.fillStyle = typeDef.accentColor;
     ctx.fillRect(x + c.x - 2, y + c.y - 2, 4, 4);
 
-    ctx.fillStyle = '#ffb0b0';
+    ctx.fillStyle = typeDef.eyeColor;
     ctx.fillRect(x + c.x - 1, y + c.y - 1, 2, 2);
 
     this._renderHealthBar(ctx, x, y - half - 5);
