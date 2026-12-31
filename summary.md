@@ -1,6 +1,6 @@
 # Контекст проекта `Mech Arena`
 
-_Сгенерировано: 2026-12-31 13:32:50_
+_Сгенерировано: 2026-12-31 13:35:57_
 _Корневая папка: `D:\Новая папка\gamedev\Mech Arena`_
 
 > Описания файлов приблизительные и предназначены для предварительного выбора модулей. Это не замена чтению исходного кода.
@@ -48,7 +48,7 @@ Mech Arena/
 │   │   └── input-manager.js (5.3 KB)
 │   ├── render/
 │   │   ├── arena-renderer.js (1.3 KB)
-│   │   ├── hud-renderer.js (22.2 KB)
+│   │   ├── hud-renderer.js (24.5 KB)
 │   │   └── screen-manager.js (1.6 KB)
 │   ├── systems/
 │   │   ├── equipment-system.js (4.2 KB)
@@ -57,7 +57,7 @@ Mech Arena/
 │   │   └── parts-pool.js (3.2 KB)
 │   ├── utils/
 │   │   ├── math.js (272.0 B)
-│   │   └── ui-layout.js (2.4 KB)
+│   │   └── ui-layout.js (3.2 KB)
 │   └── main.js (1.5 KB)
 ├── summary_source/
 │   ├── .obsidian/
@@ -95,7 +95,7 @@ Mech Arena/
 │   │   │   └── input-manager.js (5.3 KB)
 │   │   ├── render/
 │   │   │   ├── arena-renderer.js (1.3 KB)
-│   │   │   ├── hud-renderer.js (22.2 KB)
+│   │   │   ├── hud-renderer.js (24.5 KB)
 │   │   │   └── screen-manager.js (1.6 KB)
 │   │   ├── systems/
 │   │   │   ├── equipment-system.js (4.2 KB)
@@ -104,7 +104,7 @@ Mech Arena/
 │   │   │   └── parts-pool.js (3.2 KB)
 │   │   ├── utils/
 │   │   │   ├── math.js (272.0 B)
-│   │   │   └── ui-layout.js (2.4 KB)
+│   │   │   └── ui-layout.js (3.2 KB)
 │   │   └── main.js (1.5 KB)
 │   ├── index.html (1.0 KB)
 │   ├── make_summary.py (23.8 KB)
@@ -296,7 +296,7 @@ Mech Arena/
 ### `src/render/hud-renderer.js`
 - **Назначение:** Отрисовка сцены или графических объектов.
 - **Основание:** эвристика по имени и расположению
-- **Размер:** 22.2 KB; строк: 698
+- **Размер:** 24.5 KB; строк: 766
 - **Обнаруженные функции/классы:** `HudRenderer`
 - **Локальные зависимости:** `src/config/config.js`, `src/config/items.js`, `src/utils/ui-layout.js`, `src/game/wave-manager.js`
 
@@ -343,8 +343,8 @@ Mech Arena/
 ### `src/utils/ui-layout.js`
 - **Назначение:** Геометрия HUD-элементов в base-единицах. Одна точка правды для рендера (HudRenderer) и hit-теста (Game).
 - **Основание:** комментарий в начале файла
-- **Размер:** 2.4 KB; строк: 89
-- **Обнаруженные функции/классы:** `getWeaponSlotRect`, `getChoiceRect`, `getEquipSlotRect`, `getInventoryCellRect`, `WEAPON_BAR`, `CHOICE_BAR`, `EQUIPMENT_PANEL`, `INVENTORY_GRID`
+- **Размер:** 3.2 KB; строк: 110
+- **Обнаруженные функции/классы:** `getWeaponSlotRect`, `getChoiceRect`, `getEquipSlotRect`, `getInventoryCellRect`, `getMineSlotRect`, `WEAPON_BAR`, `CHOICE_BAR`, `EQUIPMENT_PANEL`, `INVENTORY_GRID`, `MINE_PANEL`
 - **Локальные зависимости:** `src/config/config.js`
 
 ### `style.css`
@@ -385,21 +385,21 @@ Mech Arena/
 | `src/input/input-manager.js` | 5.3 KB | 192 | `151e7c16b6a3` |
 | `src/main.js` | 1.5 KB | 44 | `71851feb9aaf` |
 | `src/render/arena-renderer.js` | 1.3 KB | 41 | `9d5f60b23dea` |
-| `src/render/hud-renderer.js` | 22.2 KB | 698 | `ba0b421120ad` |
+| `src/render/hud-renderer.js` | 24.5 KB | 766 | `bc7c7cbdae27` |
 | `src/render/screen-manager.js` | 1.6 KB | 49 | `899ee0ef6b27` |
 | `src/systems/equipment-system.js` | 4.2 KB | 114 | `9332894cd6ce` |
 | `src/systems/item-system.js` | 3.1 KB | 96 | `625b0aa1c716` |
 | `src/systems/modifier-system.js` | 2.4 KB | 72 | `02b94d6bd198` |
 | `src/systems/parts-pool.js` | 3.2 KB | 82 | `eb9df0bde645` |
 | `src/utils/math.js` | 272.0 B | 8 | `2b10d2cb189d` |
-| `src/utils/ui-layout.js` | 2.4 KB | 89 | `cf4b0d7b01ea` |
+| `src/utils/ui-layout.js` | 3.2 KB | 110 | `bcd9da7d20df` |
 | `style.css` | 1.4 KB | 69 | `d2022b4ce249` |
 
 ## 5. Снимок исходников
 
 - Папка со снимком: `D:\Новая папка\gamedev\Mech Arena\summary_source`
 - Успешно скопировано файлов: **36 из 36**
-- Общий размер снимка: **182.0 KB**
+- Общий размер снимка: **185.1 KB**
 - Исходники копируются без программного обрезания.
 
 ## 6. Инструкция для AI-ассистента

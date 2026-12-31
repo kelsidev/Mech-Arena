@@ -87,3 +87,24 @@ export function getInventoryCellRect(index) {
     h: cellH - 2,
   };
 }
+
+// Индикатор мин (внизу по центру). Клик не требуется — только отображение.
+// Иконки выравниваются по центру горизонтали; слева — метка клавиши "F".
+export const MINE_PANEL = {
+  iconSize: 12,
+  gap: 3,
+  y: CONFIG.baseHeight - 18,   // нижний край — 264 (при baseHeight=270)
+};
+
+export function getMineSlotRect(index) {
+  const total = CONFIG.mineCount;
+  const { iconSize, gap, y } = MINE_PANEL;
+  const totalW = total * iconSize + Math.max(0, total - 1) * gap;
+  const startX = (CONFIG.baseWidth - totalW) / 2;
+  return {
+    x: startX + index * (iconSize + gap),
+    y,
+    w: iconSize,
+    h: iconSize,
+  };
+}

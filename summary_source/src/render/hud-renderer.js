@@ -1,6 +1,14 @@
 import { CONFIG } from '../config/config.js';
 import { ITEMS, ITEM_RARITY } from '../config/items.js';
-import { getWeaponSlotRect, getChoiceRect, getEquipSlotRect, INVENTORY_GRID } from '../utils/ui-layout.js';
+import {
+  getWeaponSlotRect,
+  getChoiceRect,
+  getEquipSlotRect,
+  getInventoryCellRect,
+  getMineSlotRect,
+  INVENTORY_GRID,
+  MINE_PANEL,
+} from '../utils/ui-layout.js';
 import { WAVE_STATE } from '../game/wave-manager.js';
 
 export class HudRenderer {
@@ -17,6 +25,7 @@ export class HudRenderer {
     this._renderEquipmentSlots(ctx);
     this._renderWeaponStats(ctx);
     this._renderInventory(ctx);
+    this._renderMines(ctx);
     this._renderJoystick(ctx);
     if (this.game.waveManager?.isComplete) {
       this._renderVictoryOverlay(ctx);
@@ -39,7 +48,7 @@ export class HudRenderer {
 
     ctx.fillText(`POS ${Math.round(g.player.x)},${Math.round(g.player.y)}`, 6, 6);
     ctx.fillText(`CAM ${Math.round(g.camera.x)},${Math.round(g.camera.y)}`, 6, 16);
-    ctx.fillText(`1/2/3/4/Q — оружие  R — перезарядка`, 6, 26);
+    ctx.fillText(`1/2/3/4/5/Q — оружие  R — перезарядка  F — мина`, 6, 26);
   }
 
   _renderWaveInfo(ctx) {
@@ -378,6 +387,7 @@ export class HudRenderer {
 
     if (w.pellets > 1) rows.push(['ДРОБЬ', w.pellets + '×']);
     if (w.pierce)      rows.push(['ПРОБИТИЕ', '∞']);
+    if (w.explosive)   rows.push(['ВЗРЫВ', `${w.explosionRadius}px / ${w.explosionDamage}`]);
 
     if (w.spread > 0) {
       rows.push(['РАЗБРОС', Math.round(w.spread * 180 / Math.PI) + '°']);
@@ -470,6 +480,64 @@ export class HudRenderer {
     }
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
+  }
+
+  /**
+   * Индикатор мин: иконки заряда + прогресс восстановления.
+   * Расположен внизу по центру, не пересекается с джойстиками (они появляются
+   * только при касании/клике и обычно не в этой точке).
+   */
+  _renderMines(ctx) {
+    const g = this.game;
+    const total = CONFIG.mineCount;
+    const left = g.minesLeft;
+    if (total <= 0) return;
+
+    ctx.textBaseline = 'top';
+
+    const first = getMineSlotRect(0);
+
+    // Метка клавиши "F" слева от иконок.
+    ctx.font = 'bold 7px monospace';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#8a90a0';
+    ctx.fillText('F', first.x - 3, first.y + 3);
+    ctx.textAlign = 'left';
+
+    for (let i = 0; i < total; i++) {
+      const r = getMineSlotRect(i);
+      const active = i < left;
+
+      ctx.fillStyle = active ? 'rgba(30, 25, 15, 0.85)' : 'rgba(0, 0, 0, 0.5)';
+      ctx.fillRect(r.x, r.y, r.w, r.h);
+
+      ctx.strokeStyle = active ? '#e8b44a' : '#3d4653';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+
+      if (active) {
+        const cx = r.x + r.w / 2;
+        const cy = r.y + r.h / 2;
+        ctx.fillStyle = '#d24a4a';
+        ctx.fillRect(Math.round(cx - 3), Math.round(cy - 3), 6, 6);
+        ctx.fillStyle = '#ff3333';
+        ctx.fillRect(Math.round(cx - 1), Math.round(cy - 1), 2, 2);
+      }
+    }
+
+    // Прогресс восстановления следующей мины.
+    if (left < total && g.mineRechargeTimer > 0) {
+      const lastR = getMineSlotRect(total - 1);
+      const barX = first.x;
+      const barW = lastR.x + lastR.w - first.x;
+      const barY = first.y + first.h + 1;
+      const progress = Math.min(1, g.mineRechargeTimer / CONFIG.mineRechargeTime);
+
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+      ctx.fillRect(barX, barY, barW, 2);
+      ctx.fillStyle = '#e8b44a';
+      ctx.fillRect(barX, barY, Math.round(barW * progress), 2);
+    }
   }
 
   _renderChoiceUI(ctx) {
