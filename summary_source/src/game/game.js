@@ -1681,6 +1681,7 @@ export class Game {
 
   render() {
     const ctx = this.screen.ctx;
+    this.screen.applyTransform();
 
     if (this.state === 'menu') {
       this.menu.render(ctx);

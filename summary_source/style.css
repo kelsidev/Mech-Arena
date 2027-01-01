@@ -31,8 +31,7 @@ html, body {
   background: #0d0d12;
   touch-action: none;
   /* Ключ к pixel-art: без сглаживания при апскейле */
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
+  image-rendering: auto;
 }
 
 /* Оверлей «поверни устройство» */

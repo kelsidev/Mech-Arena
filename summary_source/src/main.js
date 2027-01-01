@@ -1,9 +1,9 @@
 import { CONFIG } from './config/config.js';
 import { WEAPONS } from './config/weapons.js';
 import { SoundManager } from './audio/sound-manager.js';
-import { ScreenManager } from './render/screen-manager.js';
+import { ScreenManager } from './render/screen-manager.js?v=2';
 import { InputManager } from './input/input-manager.js?v=3';
-import { Game } from './game/game.js?v=6';
+import { Game } from './game/game.js?v=7';
 
 // ============================================================
 //  FULLSCREEN + LOCK ORIENTATION

@@ -10,6 +10,8 @@ export class ScreenManager {
     this.ctx.imageSmoothingEnabled = false;
 
     this.scale = 1;
+    this.pixelScaleX = 1;
+    this.pixelScaleY = 1;
     this.rect = { left: 0, top: 0, width: 0, height: 0 };
     this.overlay = document.getElementById('rotate-overlay');
 
@@ -32,12 +34,36 @@ export class ScreenManager {
     const scale = Math.min(vw / CONFIG.baseWidth, vh / CONFIG.baseHeight);
     this.scale = scale;
 
-    this.canvas.style.width  = Math.floor(CONFIG.baseWidth  * scale) + 'px';
-    this.canvas.style.height = Math.floor(CONFIG.baseHeight * scale) + 'px';
+    const cssWidth  = Math.floor(CONFIG.baseWidth  * scale);
+    const cssHeight = Math.floor(CONFIG.baseHeight * scale);
+    const dpr = window.devicePixelRatio || 1;
+
+    // Внутреннее разрешение canvas соответствует физическим пикселям экрана,
+    // а логическая система координат остаётся baseWidth × baseHeight.
+    const pixelWidth  = Math.max(1, Math.round(cssWidth  * dpr));
+    const pixelHeight = Math.max(1, Math.round(cssHeight * dpr));
+
+    if (this.canvas.width !== pixelWidth || this.canvas.height !== pixelHeight) {
+      this.canvas.width  = pixelWidth;
+      this.canvas.height = pixelHeight;
+    }
+
+    this.canvas.style.width  = cssWidth + 'px';
+    this.canvas.style.height = cssHeight + 'px';
+
+    this.pixelScaleX = pixelWidth  / CONFIG.baseWidth;
+    this.pixelScaleY = pixelHeight / CONFIG.baseHeight;
+    this.applyTransform();
+
     this.overlay.classList.toggle('visible', this.isPortrait);
 
     const r = this.canvas.getBoundingClientRect();
     this.rect = { left: r.left, top: r.top, width: r.width, height: r.height };
+  }
+
+  applyTransform() {
+    this.ctx.setTransform(this.pixelScaleX, 0, 0, this.pixelScaleY, 0, 0);
+    this.ctx.imageSmoothingEnabled = false;
   }
 
   clientToBase(clientX, clientY) {
