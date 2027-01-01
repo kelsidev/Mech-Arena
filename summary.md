@@ -1,6 +1,6 @@
 # Контекст проекта `Mech Arena`
 
-_Сгенерировано: 2027-01-01 18:37:04_
+_Сгенерировано: 2027-01-01 19:00:50_
 _Корневая папка: `D:\Новая папка\gamedev\Mech Arena`_
 
 > Описания файлов приблизительные и предназначены для предварительного выбора модулей. Это не замена чтению исходного кода.
@@ -27,7 +27,7 @@ Mech Arena/
 │   │   ├── arenas.js (6.0 KB)
 │   │   ├── config.js (22.3 KB)
 │   │   ├── hulls.js (2.0 KB)
-│   │   ├── items.js (12.9 KB)
+│   │   ├── items.js (13.8 KB)
 │   │   ├── spawn-points.js (1015.0 B)
 │   │   ├── waves.js (11.0 KB)
 │   │   └── weapons.js (4.8 KB)
@@ -60,7 +60,7 @@ Mech Arena/
 │   │   ├── equipment-system.js (4.2 KB)
 │   │   ├── item-system.js (3.1 KB)
 │   │   ├── modifier-system.js (2.4 KB)
-│   │   ├── parts-pool.js (3.4 KB)
+│   │   ├── parts-pool.js (4.7 KB)
 │   │   └── save-system.js (5.2 KB)
 │   ├── utils/
 │   │   ├── math.js (272.0 B)
@@ -81,7 +81,7 @@ Mech Arena/
 │   │   │   ├── arenas.js (6.0 KB)
 │   │   │   ├── config.js (22.3 KB)
 │   │   │   ├── hulls.js (2.0 KB)
-│   │   │   ├── items.js (12.9 KB)
+│   │   │   ├── items.js (13.8 KB)
 │   │   │   ├── spawn-points.js (1015.0 B)
 │   │   │   ├── waves.js (11.0 KB)
 │   │   │   └── weapons.js (4.8 KB)
@@ -114,7 +114,7 @@ Mech Arena/
 │   │   │   ├── equipment-system.js (4.2 KB)
 │   │   │   ├── item-system.js (3.1 KB)
 │   │   │   ├── modifier-system.js (2.4 KB)
-│   │   │   ├── parts-pool.js (3.4 KB)
+│   │   │   ├── parts-pool.js (4.7 KB)
 │   │   │   └── save-system.js (5.2 KB)
 │   │   ├── utils/
 │   │   │   ├── math.js (272.0 B)
@@ -199,7 +199,7 @@ Mech Arena/
 ### `src/config/items.js`
 - **Назначение:** Каталог предметов и модификаторов для Mech Arena. Модификатор: { target, op, value, weaponKey? }. target — путь в статах (weapon.* или player.*). op: add | mult | clamp | clampMin | set. weaponKey (опционально): если задан — модификатор применяется только к указанному стволу (например, 'shotgun'). Без weaponKey — ко всем стволам. Стаки: add умножается на стаки, mult прибавляет (value - 1) за кажды
 - **Основание:** комментарий в начале файла
-- **Размер:** 12.9 KB; строк: 293
+- **Размер:** 13.8 KB; строк: 300
 - **Обнаруженные функции/классы:** `ITEM_RARITY`, `ITEMS`, `UNLOCK_COSTS`, `DEFAULT_UNLOCKED_ITEMS`, `SYNERGIES`
 
 ### `src/config/spawn-points.js`
@@ -386,9 +386,9 @@ Mech Arena/
 - **Обнаруженные функции/классы:** `ModifierSystem`
 
 ### `src/systems/parts-pool.js`
-- **Назначение:** Пул доступных деталей — единая точка правды для выдачи наград. Определяет, какие детали могут быть предложены игроку: - pickRandom(count) — выбор улучшений между волнами (без повторов) - pickDrop()        — случайный дроп с врага Пул = все детали из ITEMS, у которых не достигнут maxStacks. Взвешивание по редкости: ITEM_RARITY[rarity].weight. Фильтрация по разблокировке выполняется через необязател
+- **Назначение:** Пул доступных деталей — единая точка правды для выдачи наград. Определяет, какие детали могут быть предложены игроку: - pickRandom(count) — выбор улучшений между волнами (без повторов) - pickDrop()        — случайный дроп с врага Пул = все детали из ITEMS, у которых не достигнут maxStacks. Взвешивание по редкости: сначала выбирается редкость по весу ITEM_RARITY[rarity].weight, затем равновероятно 
 - **Основание:** комментарий в начале файла
-- **Размер:** 3.4 KB; строк: 84
+- **Размер:** 4.7 KB; строк: 112
 - **Обнаруженные функции/классы:** `PartsPool`
 - **Локальные зависимости:** `src/config/items.js`
 
@@ -427,13 +427,13 @@ Mech Arena/
 | `.obsidian/appearance.json` | 48.0 B | 4 | `ebcd1ca2c711` |
 | `.obsidian/core-plugins.json` | 666.0 B | 32 | `79985eff638a` |
 | `.obsidian/workspace.json` | 5.3 KB | 196 | `450ad4b75a05` |
-| `index.html` | 1.0 KB | 30 | `e9970c2f7482` |
+| `index.html` | 1.0 KB | 30 | `afe17ea9d69b` |
 | `make_summary.py` | 23.8 KB | 478 | `cff24709d734` |
 | `src/audio/sound-manager.js` | 7.7 KB | 251 | `fc6c5d782cbf` |
 | `src/config/arenas.js` | 6.0 KB | 152 | `40469988768d` |
 | `src/config/config.js` | 22.3 KB | 375 | `d006cacb3117` |
 | `src/config/hulls.js` | 2.0 KB | 65 | `f16870447339` |
-| `src/config/items.js` | 12.9 KB | 293 | `6e6f370fc840` |
+| `src/config/items.js` | 13.8 KB | 300 | `b0334246ebb0` |
 | `src/config/spawn-points.js` | 1015.0 B | 21 | `2c25da8f3b29` |
 | `src/config/waves.js` | 11.0 KB | 188 | `aa3ccf6aa737` |
 | `src/config/weapons.js` | 4.8 KB | 143 | `19dab4e798c2` |
@@ -450,7 +450,7 @@ Mech Arena/
 | `src/game/spawn-manager.js` | 15.7 KB | 361 | `75ee3db0b246` |
 | `src/game/wave-manager.js` | 10.4 KB | 249 | `c93fd579aedd` |
 | `src/input/input-manager.js` | 5.9 KB | 201 | `6a2e1c38177c` |
-| `src/main.js` | 1.5 KB | 44 | `432a51f83629` |
+| `src/main.js` | 1.5 KB | 44 | `53f8546a0d10` |
 | `src/render/arena-renderer.js` | 17.1 KB | 494 | `2582bc7d8fd6` |
 | `src/render/garage-renderer.js` | 24.7 KB | 822 | `030d5792ec2e` |
 | `src/render/hud-renderer.js` | 25.0 KB | 769 | `8e274af2c40d` |
@@ -461,7 +461,7 @@ Mech Arena/
 | `src/systems/equipment-system.js` | 4.2 KB | 114 | `9332894cd6ce` |
 | `src/systems/item-system.js` | 3.1 KB | 96 | `625b0aa1c716` |
 | `src/systems/modifier-system.js` | 2.4 KB | 72 | `02b94d6bd198` |
-| `src/systems/parts-pool.js` | 3.4 KB | 84 | `7dde8a89f855` |
+| `src/systems/parts-pool.js` | 4.7 KB | 112 | `04391aab7b03` |
 | `src/systems/save-system.js` | 5.2 KB | 163 | `d9b2ee50e0e0` |
 | `src/utils/math.js` | 272.0 B | 8 | `2b10d2cb189d` |
 | `src/utils/ui-layout.js` | 7.6 KB | 268 | `be47b43e5f83` |
@@ -471,7 +471,7 @@ Mech Arena/
 
 - Папка со снимком: `D:\Новая папка\gamedev\Mech Arena\summary_source`
 - Успешно скопировано файлов: **43 из 43**
-- Общий размер снимка: **427.2 KB**
+- Общий размер снимка: **429.4 KB**
 - Исходники копируются без программного обрезания.
 
 ## 6. Инструкция для AI-ассистента

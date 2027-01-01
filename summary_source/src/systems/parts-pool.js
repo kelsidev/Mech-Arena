@@ -4,7 +4,11 @@
 //   - pickDrop()        — случайный дроп с врага
 //
 // Пул = все детали из ITEMS, у которых не достигнут maxStacks.
-// Взвешивание по редкости: ITEM_RARITY[rarity].weight.
+// Взвешивание по редкости: сначала выбирается редкость по весу
+// ITEM_RARITY[rarity].weight, затем равновероятно предмет внутри неё.
+// Благодаря этому веса задают распределение редкостей (60/30/10) и не
+// перекашиваются, когда в одной редкости больше предметов или когда часть
+// предметов уже максимизирована.
 //
 // Фильтрация по разблокировке выполняется через необязательный предикат
 // isUnlocked(itemId), который передаёт Game (магазин). Без предиката
@@ -40,6 +44,8 @@ export class PartsPool {
 
   /**
    * Взвешенный случайный выбор одной детали из пула.
+   * Редкость выбирается пропорционально ITEM_RARITY[rarity].weight среди
+   * редкостей, присутствующих в пуле; предмет внутри редкости — равновероятно.
    * @param {Array|null} pool — список деталей (по умолчанию — доступные).
    * @returns {object|null}
    */
@@ -47,15 +53,37 @@ export class PartsPool {
     const list = pool ?? this.getAvailableParts();
     if (list.length === 0) return null;
 
+    // Группируем по редкости; порядок групп сохраняется для стабильности.
+    const groups = new Map();
+    for (const it of list) {
+      const rarity = ITEM_RARITY[it.rarity] ?? ITEM_RARITY.common;
+      let group = groups.get(it.rarity);
+      if (!group) {
+        group = { weight: rarity.weight, items: [] };
+        groups.set(it.rarity, group);
+      }
+      group.items.push(it);
+    }
+
     let totalW = 0;
-    for (const it of list) totalW += ITEM_RARITY[it.rarity].weight;
+    let lastGroup = null;
+    for (const group of groups.values()) {
+      totalW += group.weight;
+      lastGroup = group;
+    }
 
     let roll = Math.random() * totalW;
-    for (const it of list) {
-      roll -= ITEM_RARITY[it.rarity].weight;
-      if (roll <= 0) return it;
+    let chosenGroup = lastGroup;
+    for (const group of groups.values()) {
+      roll -= group.weight;
+      if (roll <= 0) {
+        chosenGroup = group;
+        break;
+      }
     }
-    return list[list.length - 1];
+
+    const items = chosenGroup.items;
+    return items[Math.floor(Math.random() * items.length)];
   }
 
   /**

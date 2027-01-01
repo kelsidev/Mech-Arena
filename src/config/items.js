@@ -15,6 +15,12 @@
 // Постоянная прогрессия: предметы из UNLOCK_COSTS покупаются в магазине
 // за металлолом; остальные доступны с начала игры (DEFAULT_UNLOCKED_ITEMS).
 
+// Редкость определяет силу предмета и вероятность появления.
+// weight — доля редкости при ролле награды (сначала роллится редкость,
+// затем равновероятно предмет внутри неё). Порядок силы:
+//   common — базовые бонусы без ограничений по сборке;
+//   rare   — сильный эффект или специализированный компромисс;
+//   epic   — эффект, меняющий механику боя (взрывы, цепные молнии и т.п.).
 export const ITEM_RARITY = {
   common: { key: 'common', label: 'Обычный',   color: '#8a90a0', border: '#5a5f6a', weight: 60 },
   rare:   { key: 'rare',   label: 'Редкий',    color: '#4a9de8', border: '#2a6db0', weight: 30 },
@@ -86,10 +92,12 @@ export const ITEMS = {
     modifiers: [{ target: 'weapon.bulletSpeed', op: 'mult', value: 1.30 }],
   },
   // === Оружие: темп / урон ===
+  // Базовый размен урона на скорострельность — по силе на уровне common
+  // (Overcharger даёт +20% скорострельности без штрафа и стакается).
   rapid_fire: {
     id: 'rapid_fire', name: 'Rapid Fire',
     desc: '+25% скорострельности, −10% урона',
-    rarity: 'rare', type: 'weaponMod', maxStacks: 1,
+    rarity: 'common', type: 'weaponMod', maxStacks: 1,
     modifiers: [
       { target: 'weapon.fireRate', op: 'mult', value: 1.25 },
       { target: 'weapon.damage', op: 'mult', value: 0.90 },
@@ -210,7 +218,6 @@ export const UNLOCK_COSTS = {
   armor_piercing:    55,
   hollow_point:      60,
   scatter_shot:      50,
-  rapid_fire:        60,
   electric_module:   75,
   light_frame:       50,
   bulwark:           55,
