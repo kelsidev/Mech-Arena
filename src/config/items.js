@@ -31,14 +31,14 @@ export const ITEMS = {
   // === Оружие: скорострельность ===
   overcharger: {
     id: 'overcharger', name: 'Overcharger',
-    desc: '+20% скорострельности. С Electric Core: +5% шанса и +2 урона цепной молнии за стак.',
+    desc: '+20% скорострельности. С Electric Core: +5% шанса и +2 урона цепной молнии за стак. С Tesla Coil: +0.05 частоты и +2 урона импульса за стак.',
     rarity: 'common', type: 'weaponMod', maxStacks: 3,
     modifiers: [{ target: 'weapon.fireRate', op: 'mult', value: 1.20 }],
   },
   // === Оружие: магазин ===
   extended_mag: {
     id: 'extended_mag', name: 'Extended Mag',
-    desc: '+30% размера магазина',
+    desc: '+30% размера магазина. С Quick Reload: −10% времени перезарядки за стак.',
     rarity: 'common', type: 'weaponMod', maxStacks: 2,
     modifiers: [{ target: 'weapon.magazineSize', op: 'mult', value: 1.30 }],
   },
@@ -51,7 +51,7 @@ export const ITEMS = {
   },
   hollow_point: {
     id: 'hollow_point', name: 'Hollow Point',
-    desc: '+40% урона, −15% скорости снаряда',
+    desc: '+40% урона, −15% скорости снаряда. С Long Barrel: +8% урона за стак. С Explosive Core: +8 урона и +12 радиуса взрыва.',
     rarity: 'rare', type: 'weaponMod', maxStacks: 1,
     modifiers: [
       { target: 'weapon.damage', op: 'mult', value: 1.40 },
@@ -70,7 +70,7 @@ export const ITEMS = {
   // === Оружие: разброс / дробь (только дробовик) ===
   scatter_shot: {
     id: 'scatter_shot', name: 'Scatter Shot',
-    desc: 'Дробовик: +2 дробины, +20% разброса',
+    desc: 'Дробовик: +2 дробины, +20% разброса. С Rapid Fire: +15% скорострельности.',
     rarity: 'rare', type: 'weaponMod', maxStacks: 1,
     modifiers: [
       { target: 'weapon.pellets', op: 'add', value: 2, weaponKey: 'shotgun' },
@@ -80,14 +80,14 @@ export const ITEMS = {
   // === Оружие: перезарядка ===
   quick_reload: {
     id: 'quick_reload', name: 'Quick Reload',
-    desc: '−25% времени перезарядки',
+    desc: '−25% времени перезарядки. С Extended Mag: −10% времени перезарядки за стак.',
     rarity: 'common', type: 'weaponMod', maxStacks: 2,
     modifiers: [{ target: 'weapon.reloadTime', op: 'mult', value: 0.75 }],
   },
   // === Оружие: скорость снаряда ===
   long_barrel: {
     id: 'long_barrel', name: 'Long Barrel',
-    desc: '+30% скорости снаряда',
+    desc: '+30% скорости снаряда. С Hollow Point: +8% урона за стак.',
     rarity: 'common', type: 'weaponMod', maxStacks: 2,
     modifiers: [{ target: 'weapon.bulletSpeed', op: 'mult', value: 1.30 }],
   },
@@ -96,7 +96,7 @@ export const ITEMS = {
   // (Overcharger даёт +20% скорострельности без штрафа и стакается).
   rapid_fire: {
     id: 'rapid_fire', name: 'Rapid Fire',
-    desc: '+25% скорострельности, −10% урона',
+    desc: '+25% скорострельности, −10% урона. С Scatter Shot: дробовик +15% скорострельности.',
     rarity: 'common', type: 'weaponMod', maxStacks: 1,
     modifiers: [
       { target: 'weapon.fireRate', op: 'mult', value: 1.25 },
@@ -121,7 +121,7 @@ export const ITEMS = {
   // === Двигатель: скорость ===
   turbo_engine: {
     id: 'turbo_engine', name: 'Turbo Engine',
-    desc: '+20% скорости передвижения',
+    desc: '+20% скорости передвижения. С Magnet: +30 к радиусу подбора за стак.',
     rarity: 'common', type: 'engine', maxStacks: 3,
     modifiers: [{ target: 'player.speed', op: 'mult', value: 1.20 }],
   },
@@ -129,13 +129,13 @@ export const ITEMS = {
   // === Броня: HP ===
   reinforced_plating: {
     id: 'reinforced_plating', name: 'Reinforced Plating',
-    desc: '+30 к максимальному HP. С Leech Core: +2 HP за убийство за стак.',
+    desc: '+30 к максимальному HP. С Leech Core: +2 HP за убийство за стак. С Repair Bot: +1 HP/с за стак.',
     rarity: 'common', type: 'armor', maxStacks: 3,
     modifiers: [{ target: 'player.maxHp', op: 'add', value: 30 }],
   },
   light_frame: {
     id: 'light_frame', name: 'Light Frame',
-    desc: '+15% скорости, −10% максимального HP',
+    desc: '+15% скорости, −10% максимального HP. С Leech Core: +3% скорости за стак.',
     rarity: 'rare', type: 'armor', maxStacks: 1,
     modifiers: [
       { target: 'player.speed', op: 'mult', value: 1.15 },
@@ -144,7 +144,7 @@ export const ITEMS = {
   },
   bulwark: {
     id: 'bulwark', name: 'Bulwark',
-    desc: '+60 к максимальному HP, −10% скорости',
+    desc: '+60 к максимальному HP, −10% скорости. С Shield Generator: +8 щита и +15 HP за стак.',
     rarity: 'rare', type: 'armor', maxStacks: 1,
     modifiers: [
       { target: 'player.maxHp', op: 'add', value: 60 },
@@ -155,7 +155,7 @@ export const ITEMS = {
   // === Вспомогательные модули (производные статы) ===
   repair_bot: {
     id: 'repair_bot', name: 'Repair Bot',
-    desc: 'Восстанавливает 2 HP/с',
+    desc: 'Восстанавливает 2 HP/с. С Reinforced Plating: +1 HP/с за стак.',
     rarity: 'rare', type: 'module', maxStacks: 2,
     modifiers: [
       { target: 'player.healPerSecond', op: 'add', value: 2 },
@@ -164,19 +164,19 @@ export const ITEMS = {
   },
   shield_generator: {
     id: 'shield_generator', name: 'Shield Generator',
-    desc: '+20 щита, восстановление каждые 8 с',
+    desc: '+20 щита, восстановление каждые 8 с. С Bulwark: +8 щита и +15 HP за стак.',
     rarity: 'rare', type: 'module', maxStacks: 2,
     modifiers: [{ target: 'player.shieldMax', op: 'add', value: 20 }],
   },
   magnet: {
     id: 'magnet', name: 'Magnet',
-    desc: '+60 к радиусу подбора предметов',
+    desc: '+60 к радиусу подбора предметов. С Turbo Engine: +30 к радиусу подбора за стак.',
     rarity: 'common', type: 'module', maxStacks: 2,
     modifiers: [{ target: 'player.magnetRadius', op: 'add', value: 60 }],
   },
   explosive_core: {
     id: 'explosive_core', name: 'Explosive Core',
-    desc: 'Враги взрываются при смерти: 15 урона, радиус 40. С Heavy Rounds: +4 урона и +6 радиуса за стак Heavy Rounds.',
+    desc: 'Взрывы врагов при смерти: 15 урона, радиус 40. С Heavy Rounds: +4 урона, +6 радиуса за стак. С Hollow Point: +8 урона, +12 радиуса.',
     rarity: 'epic', type: 'module', maxStacks: 1,
     modifiers: [
       { target: 'player.explosiveDamage', op: 'add', value: 15 },
@@ -195,13 +195,13 @@ export const ITEMS = {
   },
   leech_core: {
     id: 'leech_core', name: 'Leech Core',
-    desc: 'Восстанавливает 4 HP за убийство врага. С Reinforced Plating: +2 HP за убийство за стак.',
+    desc: 'Восстанавливает 4 HP за убийство врага. С Reinforced Plating: +2 HP за убийство за стак. С Light Frame: +3% скорости за стак.',
     rarity: 'rare', type: 'module', maxStacks: 2,
     modifiers: [{ target: 'player.healOnKill', op: 'add', value: 4 }],
   },
   tesla_coil: {
     id: 'tesla_coil', name: 'Tesla Coil',
-    desc: 'Импульс каждые 2.5 с: 12 урона врагам в радиусе 90. С Electric Module: +4 урона, +10 радиуса и +1 прыжок молнии за стак.',
+    desc: 'Импульс раз в 2.5 с: 12 урона, радиус 90. Electric Module: +4 урона, +10 радиуса, +1 прыжок/стак. Overcharger: +0.05 частоты, +2 урона/стак.',
     rarity: 'epic', type: 'module', maxStacks: 1,
     modifiers: [
       { target: 'player.pulseDamage', op: 'add', value: 12 },
@@ -295,6 +295,135 @@ export const SYNERGIES = {
     scalingItem: 'reinforced_plating',
     modifiers: [
       { target: 'player.healOnKill', op: 'add', value: 2 },
+    ],
+  },
+
+  aegis_protocol: {
+    id: 'aegis_protocol',
+    name: 'Aegis Protocol',
+    desc: 'Shield Generator + Bulwark: каждый стак Shield Generator даёт +8 щита и +15 максимального HP.',
+    requires: {
+      shield_generator: 1,
+      bulwark: 1,
+    },
+    scalingItem: 'shield_generator',
+    modifiers: [
+      { target: 'player.shieldMax', op: 'add', value: 8 },
+      { target: 'player.maxHp', op: 'add', value: 15 },
+    ],
+  },
+
+  field_repair: {
+    id: 'field_repair',
+    name: 'Field Repair',
+    desc: 'Repair Bot + Reinforced Plating: каждый стак Reinforced Plating даёт +1 HP/с.',
+    requires: {
+      repair_bot: 1,
+      reinforced_plating: 1,
+    },
+    scalingItem: 'reinforced_plating',
+    modifiers: [
+      { target: 'player.healPerSecond', op: 'add', value: 1 },
+    ],
+  },
+
+  blood_rush: {
+    id: 'blood_rush',
+    name: 'Blood Rush',
+    desc: 'Leech Core + Light Frame: каждый стак Leech Core даёт +3% скорости передвижения.',
+    requires: {
+      leech_core: 1,
+      light_frame: 1,
+    },
+    scalingItem: 'leech_core',
+    modifiers: [
+      { target: 'player.speed', op: 'mult', value: 1.03 },
+    ],
+  },
+
+  high_frequency_coil: {
+    id: 'high_frequency_coil',
+    name: 'High-Frequency Coil',
+    desc: 'Tesla Coil + Overcharger: каждый стак Overcharger даёт +0.05 частоты и +2 урона импульса Теслы.',
+    requires: {
+      tesla_coil: 1,
+      overcharger: 1,
+    },
+    scalingItem: 'overcharger',
+    modifiers: [
+      { target: 'player.pulseRate', op: 'add', value: 0.05 },
+      { target: 'player.pulseDamage', op: 'add', value: 2 },
+    ],
+  },
+
+  blast_rounds: {
+    id: 'blast_rounds',
+    name: 'Blast Rounds',
+    desc: 'Explosive Core + Hollow Point: +8 урона и +12 радиуса взрыва при смерти врагов.',
+    requires: {
+      explosive_core: 1,
+      hollow_point: 1,
+    },
+    scalingItem: 'hollow_point',
+    modifiers: [
+      { target: 'player.explosiveDamage', op: 'add', value: 8 },
+      { target: 'player.explosiveRadius', op: 'add', value: 12 },
+    ],
+  },
+
+  scavenger_drive: {
+    id: 'scavenger_drive',
+    name: 'Scavenger Drive',
+    desc: 'Magnet + Turbo Engine: каждый стак Turbo Engine даёт +30 к радиусу подбора предметов.',
+    requires: {
+      magnet: 1,
+      turbo_engine: 1,
+    },
+    scalingItem: 'turbo_engine',
+    modifiers: [
+      { target: 'player.magnetRadius', op: 'add', value: 30 },
+    ],
+  },
+
+  belt_fed: {
+    id: 'belt_fed',
+    name: 'Belt Fed',
+    desc: 'Extended Mag + Quick Reload: каждый стак Extended Mag даёт −10% времени перезарядки.',
+    requires: {
+      extended_mag: 1,
+      quick_reload: 1,
+    },
+    scalingItem: 'extended_mag',
+    modifiers: [
+      { target: 'weapon.reloadTime', op: 'mult', value: 0.90 },
+    ],
+  },
+
+  stabilized_rounds: {
+    id: 'stabilized_rounds',
+    name: 'Stabilized Rounds',
+    desc: 'Long Barrel + Hollow Point: каждый стак Long Barrel даёт +8% урона.',
+    requires: {
+      long_barrel: 1,
+      hollow_point: 1,
+    },
+    scalingItem: 'long_barrel',
+    modifiers: [
+      { target: 'weapon.damage', op: 'mult', value: 1.08 },
+    ],
+  },
+
+  scatter_burst: {
+    id: 'scatter_burst',
+    name: 'Scatter Burst',
+    desc: 'Scatter Shot + Rapid Fire: дробовик получает +15% скорострельности за стак Rapid Fire.',
+    requires: {
+      scatter_shot: 1,
+      rapid_fire: 1,
+    },
+    scalingItem: 'rapid_fire',
+    modifiers: [
+      { target: 'weapon.fireRate', op: 'mult', value: 1.15, weaponKey: 'shotgun' },
     ],
   },
 };

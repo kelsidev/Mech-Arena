@@ -728,11 +728,12 @@ export class Game {
    */
   _recomputeStats() {
     const equippedIds = this.equipmentSystem.getEquippedItemIds();
+    const synergyMods = this._getSynergyModifiers(equippedIds);
 
     // --- Игрок ---
     const playerMods = [
       ...this.itemSystem.getModifiers(null, equippedIds),
-      ...this._getSynergyModifiers(equippedIds),
+      ...synergyMods.filter(m => m.target.startsWith('player.')),
     ];
     this.playerStats = this.modifierSystem.resolve(
       { player: this._getPlayerBaseStats() }, playerMods
@@ -742,7 +743,12 @@ export class Game {
     // --- Оружие (общие моды + моды для конкретного ствола) ---
     this.weaponStats = {};
     for (const key of this.weaponOrder) {
-      const mods = this.itemSystem.getModifiers(key, equippedIds);
+      const mods = [
+        ...this.itemSystem.getModifiers(key, equippedIds),
+        ...synergyMods.filter(m =>
+          m.target.startsWith('weapon.') && (!m.weaponKey || m.weaponKey === key)
+        ),
+      ];
       const resolved = this.modifierSystem.resolve(
         { weapon: this._getWeaponBaseStats(key) }, mods
       ).weapon;
@@ -769,10 +775,11 @@ export class Game {
   _getGaragePreviewStats() {
     const equippedIds = this.garageEquipment.getEquippedItemIds();
     const oneStack = () => 1;
+    const synergyMods = this._getSynergyModifiers(equippedIds, oneStack);
 
     const playerMods = [
       ...this._getGarageModifiers(null, equippedIds),
-      ...this._getSynergyModifiers(equippedIds, oneStack),
+      ...synergyMods.filter(m => m.target.startsWith('player.')),
     ];
     const player = this.modifierSystem.resolve(
       { player: this._getPlayerBaseStats() }, playerMods
@@ -780,9 +787,15 @@ export class Game {
 
     const weaponStats = {};
     for (const key of this.weaponOrder) {
+      const mods = [
+        ...this._getGarageModifiers(key, equippedIds),
+        ...synergyMods.filter(m =>
+          m.target.startsWith('weapon.') && (!m.weaponKey || m.weaponKey === key)
+        ),
+      ];
       weaponStats[key] = this.modifierSystem.resolve(
         { weapon: this._getWeaponBaseStats(key) },
-        this._getGarageModifiers(key, equippedIds)
+        mods
       ).weapon;
     }
 
