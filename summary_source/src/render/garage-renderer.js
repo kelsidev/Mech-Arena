@@ -208,21 +208,62 @@ export class GarageRenderer {
       ctx.lineWidth = selected ? 1.5 : 1;
       ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
 
-      // Цветная метка темы арены.
-      if (arena.theme?.accent) {
-        ctx.fillStyle = arena.theme.accent;
-        ctx.fillRect(x + 2, y + h - 3, w - 4, 2);
-      }
+      this._renderArenaSwatch(ctx, arena, x + 3, y + 2, 12, h - 4);
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = selected ? 'bold 6px monospace' : '6px monospace';
       ctx.fillStyle = selected ? '#fff6d0' : '#8a90a0';
-      ctx.fillText(arena.name, x + w / 2, y + h / 2 + 0.5);
+      ctx.fillText(arena.name, x + 18 + (w - 21) / 2, y + h / 2 + 0.5);
     }
 
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
+  }
+
+  _renderArenaSwatch(ctx, arena, x, y, w, h) {
+    const theme = arena.theme ?? {};
+    const pattern = theme.pattern ?? 'scrapyard';
+
+    ctx.fillStyle = theme.floorDark ?? '#20242d';
+    ctx.fillRect(x, y, w, h);
+
+    if (pattern === 'factory') {
+      ctx.fillStyle = theme.floorLight ?? '#26322f';
+      ctx.fillRect(x + 1, y + 1, 5, 4);
+      ctx.fillStyle = theme.panelLine ?? '#1a2221';
+      ctx.fillRect(x + 6, y, 1, h - 2);
+      ctx.fillStyle = theme.wallStripeA ?? '#7a6430';
+      ctx.fillRect(x, y + h - 2, 3, 2);
+      ctx.fillStyle = theme.wallStripeB ?? '#1a1d1b';
+      ctx.fillRect(x + 3, y + h - 2, 3, 2);
+      ctx.fillRect(x + 9, y + h - 2, 3, 2);
+    } else if (pattern === 'underground') {
+      ctx.fillStyle = theme.detail ?? '#17151a';
+      ctx.fillRect(x, y + 3, w, 1);
+      ctx.fillRect(x + 4, y, 1, 3);
+      ctx.fillRect(x + 8, y + 4, 1, h - 4);
+      ctx.fillStyle = theme.pipeMain ?? '#4a3f3a';
+      ctx.fillRect(x, y, w, 2);
+      ctx.fillStyle = theme.pipeHighlight ?? '#6b5c54';
+      ctx.fillRect(x, y, w, 1);
+      ctx.fillStyle = theme.ventAccent ?? '#c46a34';
+      ctx.fillRect(x + w - 3, y + 4, 2, 2);
+    } else {
+      ctx.fillStyle = theme.floorLight ?? '#242933';
+      ctx.fillRect(x, y, 5, 4);
+      ctx.fillRect(x + 5, y + 4, 4, 4);
+      ctx.fillStyle = theme.scrapLight ?? '#48505e';
+      ctx.fillRect(x + 7, y + 1, 3, 2);
+      ctx.fillStyle = theme.scrapRust ?? '#6b4a2a';
+      ctx.fillRect(x + 1, y + 5, 4, 3);
+      ctx.fillStyle = theme.paint ?? '#7c6430';
+      ctx.fillRect(x + 10, y + 6, 2, 2);
+    }
+
+    ctx.strokeStyle = theme.border ?? '#5a5f6a';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
   }
 
   // === Превью робота ===

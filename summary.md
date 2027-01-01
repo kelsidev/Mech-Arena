@@ -1,6 +1,6 @@
 # Контекст проекта `Mech Arena`
 
-_Сгенерировано: 2027-01-01 15:37:31_
+_Сгенерировано: 2027-01-01 15:51:47_
 _Корневая папка: `D:\Новая папка\gamedev\Mech Arena`_
 
 > Описания файлов приблизительные и предназначены для предварительного выбора модулей. Это не замена чтению исходного кода.
@@ -24,7 +24,7 @@ Mech Arena/
 │   ├── audio/
 │   │   └── sound-manager.js (6.9 KB)
 │   ├── config/
-│   │   ├── arenas.js (5.6 KB)
+│   │   ├── arenas.js (6.0 KB)
 │   │   ├── config.js (14.3 KB)
 │   │   ├── hulls.js (2.0 KB)
 │   │   ├── items.js (10.8 KB)
@@ -49,8 +49,8 @@ Mech Arena/
 │   ├── input/
 │   │   └── input-manager.js (5.9 KB)
 │   ├── render/
-│   │   ├── arena-renderer.js (12.3 KB)
-│   │   ├── garage-renderer.js (23.2 KB)
+│   │   ├── arena-renderer.js (17.1 KB)
+│   │   ├── garage-renderer.js (24.7 KB)
 │   │   ├── hud-renderer.js (24.2 KB)
 │   │   ├── menu-renderer.js (13.7 KB)
 │   │   ├── results-renderer.js (10.0 KB)
@@ -78,7 +78,7 @@ Mech Arena/
 │   │   ├── audio/
 │   │   │   └── sound-manager.js (6.9 KB)
 │   │   ├── config/
-│   │   │   ├── arenas.js (5.6 KB)
+│   │   │   ├── arenas.js (6.0 KB)
 │   │   │   ├── config.js (14.3 KB)
 │   │   │   ├── hulls.js (2.0 KB)
 │   │   │   ├── items.js (10.8 KB)
@@ -103,8 +103,8 @@ Mech Arena/
 │   │   ├── input/
 │   │   │   └── input-manager.js (5.9 KB)
 │   │   ├── render/
-│   │   │   ├── arena-renderer.js (12.3 KB)
-│   │   │   ├── garage-renderer.js (23.2 KB)
+│   │   │   ├── arena-renderer.js (17.1 KB)
+│   │   │   ├── garage-renderer.js (24.7 KB)
 │   │   │   ├── hud-renderer.js (24.2 KB)
 │   │   │   ├── menu-renderer.js (13.7 KB)
 │   │   │   ├── results-renderer.js (10.0 KB)
@@ -178,7 +178,7 @@ Mech Arena/
 ### `src/config/arenas.js`
 - **Назначение:** Реестр арен Mega Arena. Новые арены добавляются сюда и в ARENA_ORDER; общие системы (рендер, спавн, сохранение, выбор в гараже) читают данные из этого файла. Поля арены: id, name, desc        — идентификатор и подписи для интерфейса; spawnPoints           — точки появления противников (мировые px); hazards               — периодические опасности окружения (может быть пусто); theme                 
 - **Основание:** комментарий в начале файла
-- **Размер:** 5.6 KB; строк: 140
+- **Размер:** 6.0 KB; строк: 152
 - **Обнаруженные функции/классы:** `getArenaDefinition`, `DEFAULT_ARENA_ID`, `ARENAS`, `ARENA_ORDER`
 - **Локальные зависимости:** `src/config/spawn-points.js`
 
@@ -318,14 +318,14 @@ Mech Arena/
 ### `src/render/arena-renderer.js`
 - **Назначение:** Отрисовка сцены или графических объектов.
 - **Основание:** эвристика по имени и расположению
-- **Размер:** 12.3 KB; строк: 356
-- **Обнаруженные функции/классы:** `renderArena`, `getVisibleTileBounds`, `renderScrapyardArena`, `renderFactoryArena`, `drawFactoryHazardStrip`, `drawFactoryVent`, `renderUndergroundArena`, `drawUndergroundPipes`, `drawUndergroundVent`
+- **Размер:** 17.1 KB; строк: 494
+- **Обнаруженные функции/классы:** `renderArena`, `getVisibleTileBounds`, `renderScrapyardArena`, `drawScrapyardDecorations`, `drawScrapyardScrapHeap`, `renderFactoryArena`, `drawFactoryFloorMarkings`, `drawFactoryHazardStrip`, `drawFactoryVent`, `renderUndergroundArena`, `drawUndergroundPipes`, `drawUndergroundVent`
 - **Локальные зависимости:** `src/config/config.js`, `src/config/arenas.js`
 
 ### `src/render/garage-renderer.js`
 - **Назначение:** Отрисовка сцены или графических объектов.
 - **Основание:** эвристика по имени и расположению
-- **Размер:** 23.2 KB; строк: 781
+- **Размер:** 24.7 KB; строк: 822
 - **Обнаруженные функции/классы:** `GarageRenderer`
 - **Локальные зависимости:** `src/config/config.js`, `src/config/items.js`, `src/config/hulls.js`, `src/config/arenas.js`, `src/systems/equipment-system.js`, `src/utils/ui-layout.js`, `src/render/arena-renderer.js`
 
@@ -429,7 +429,7 @@ Mech Arena/
 | `index.html` | 1.0 KB | 30 | `db719a01b245` |
 | `make_summary.py` | 23.8 KB | 478 | `cff24709d734` |
 | `src/audio/sound-manager.js` | 6.9 KB | 227 | `11677479e57f` |
-| `src/config/arenas.js` | 5.6 KB | 140 | `ebd6eb53b394` |
+| `src/config/arenas.js` | 6.0 KB | 152 | `40469988768d` |
 | `src/config/config.js` | 14.3 KB | 253 | `9280ddfff8a4` |
 | `src/config/hulls.js` | 2.0 KB | 65 | `f16870447339` |
 | `src/config/items.js` | 10.8 KB | 245 | `784b76562d1e` |
@@ -450,8 +450,8 @@ Mech Arena/
 | `src/game/wave-manager.js` | 10.4 KB | 249 | `fef9228b88a4` |
 | `src/input/input-manager.js` | 5.9 KB | 201 | `6a2e1c38177c` |
 | `src/main.js` | 1.5 KB | 44 | `0e06890856b5` |
-| `src/render/arena-renderer.js` | 12.3 KB | 356 | `eae6bc942f9b` |
-| `src/render/garage-renderer.js` | 23.2 KB | 781 | `10f0ef697178` |
+| `src/render/arena-renderer.js` | 17.1 KB | 494 | `2582bc7d8fd6` |
+| `src/render/garage-renderer.js` | 24.7 KB | 822 | `030d5792ec2e` |
 | `src/render/hud-renderer.js` | 24.2 KB | 750 | `036b3a38c08d` |
 | `src/render/menu-renderer.js` | 13.7 KB | 450 | `d0b6998bb6ce` |
 | `src/render/results-renderer.js` | 10.0 KB | 323 | `79b1a6e1672d` |
@@ -470,7 +470,7 @@ Mech Arena/
 
 - Папка со снимком: `D:\Новая папка\gamedev\Mech Arena\summary_source`
 - Успешно скопировано файлов: **43 из 43**
-- Общий размер снимка: **371.4 KB**
+- Общий размер снимка: **378.0 KB**
 - Исходники копируются без программного обрезания.
 
 ## 6. Инструкция для AI-ассистента
