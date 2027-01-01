@@ -275,6 +275,47 @@ export class EffectsManager {
     this.addShake(9, 0.55);
   }
 
+  /** Электрический импульс Tesla Coil: кольцо + разлетающиеся искры. */
+  spawnElectricPulse(x, y, radius) {
+    this.rings.push(new Shockwave(x, y, radius, 0.28, '#8ce8ff'));
+    this.rings.push(new Shockwave(x, y, radius * 0.6, 0.2, '#ffffff'));
+
+    const count = 10;
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + Math.random() * 0.3;
+      const speed = radius * 0.8 + Math.random() * 40;
+      this._addParticle(x, y, {
+        vx: Math.cos(a) * speed,
+        vy: Math.sin(a) * speed,
+        life: 0.16 + Math.random() * 0.1,
+        size: 2,
+        color: i % 2 === 0 ? '#8ce8ff' : '#ffffff',
+        drag: 4,
+        glow: true,
+      });
+    }
+  }
+
+  /** Зелёная вспышка лечения (Leech Core — восстановление HP за убийство). */
+  spawnHealPulse(x, y) {
+    this.rings.push(new Shockwave(x, y, 18, 0.28, '#4ec36b'));
+
+    const count = 6;
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const speed = 20 + Math.random() * 30;
+      this._addParticle(x, y, {
+        vx: Math.cos(a) * speed,
+        vy: Math.sin(a) * speed - 25,
+        life: 0.3 + Math.random() * 0.2,
+        size: 2,
+        color: i % 2 === 0 ? '#4ec36b' : '#9be8a8',
+        drag: 3,
+        glow: true,
+      });
+    }
+  }
+
   addShake(amount, duration) {
     if (amount >= this.shakeAmount || this.shakeTime <= 0) {
       this.shakeAmount = amount;

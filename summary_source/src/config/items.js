@@ -100,7 +100,7 @@ export const ITEMS = {
   // даёт цепную молнию от выстрелов и — главное — многоцелевые прыжки.
   electric_module: {
     id: 'electric_module', name: 'Electric Module',
-    desc: 'Цепная молния от выстрелов: +10% шанс, +5 урона, +40 радиус, +1 прыжок',
+    desc: 'Цепная молния от выстрелов: +10% шанс, +5 урона, +40 радиус, +1 прыжок. С Tesla Coil: импульс +4 урона и +10 радиуса, молния +1 прыжок за стак.',
     rarity: 'rare', type: 'weaponMod', maxStacks: 2,
     modifiers: [
       { target: 'weapon.chainChance', op: 'add', value: 0.10 },
@@ -121,7 +121,7 @@ export const ITEMS = {
   // === Броня: HP ===
   reinforced_plating: {
     id: 'reinforced_plating', name: 'Reinforced Plating',
-    desc: '+30 к максимальному HP',
+    desc: '+30 к максимальному HP. С Leech Core: +2 HP за убийство за стак.',
     rarity: 'common', type: 'armor', maxStacks: 3,
     modifiers: [{ target: 'player.maxHp', op: 'add', value: 30 }],
   },
@@ -185,6 +185,22 @@ export const ITEMS = {
       { target: 'player.chainRadius', op: 'add', value: 60 },
     ],
   },
+  leech_core: {
+    id: 'leech_core', name: 'Leech Core',
+    desc: 'Восстанавливает 4 HP за убийство врага. С Reinforced Plating: +2 HP за убийство за стак.',
+    rarity: 'rare', type: 'module', maxStacks: 2,
+    modifiers: [{ target: 'player.healOnKill', op: 'add', value: 4 }],
+  },
+  tesla_coil: {
+    id: 'tesla_coil', name: 'Tesla Coil',
+    desc: 'Импульс каждые 2.5 с: 12 урона врагам в радиусе 90. С Electric Module: +4 урона, +10 радиуса и +1 прыжок молнии за стак.',
+    rarity: 'epic', type: 'module', maxStacks: 1,
+    modifiers: [
+      { target: 'player.pulseDamage', op: 'add', value: 12 },
+      { target: 'player.pulseRadius', op: 'add', value: 90 },
+      { target: 'player.pulseRate',   op: 'add', value: 0.4 },
+    ],
+  },
 };
 
 // === Магазин разблокировок ===
@@ -200,8 +216,10 @@ export const UNLOCK_COSTS = {
   bulwark:           55,
   repair_bot:        65,
   shield_generator:  65,
+  leech_core:        70,
   explosive_core:   130,
   electric_core:    130,
+  tesla_coil:       135,
 };
 
 // Стартовый набор: все предметы, для которых нет цены разблокировки.
@@ -240,6 +258,36 @@ export const SYNERGIES = {
     modifiers: [
       { target: 'player.explosiveDamage', op: 'add', value: 4 },
       { target: 'player.explosiveRadius', op: 'add', value: 6 },
+    ],
+  },
+
+  arc_conduit: {
+    id: 'arc_conduit',
+    name: 'Arc Conduit',
+    desc: 'Tesla Coil + Electric Module: за каждый стак Electric Module импульс Теслы получает +4 урона и +10 радиуса, а цепная молния — +1 прыжок.',
+    requires: {
+      tesla_coil: 1,
+      electric_module: 1,
+    },
+    scalingItem: 'electric_module',
+    modifiers: [
+      { target: 'player.pulseDamage', op: 'add', value: 4 },
+      { target: 'player.pulseRadius', op: 'add', value: 10 },
+      { target: 'player.chainJumps',  op: 'add', value: 1 },
+    ],
+  },
+
+  regenerative_hull: {
+    id: 'regenerative_hull',
+    name: 'Regenerative Hull',
+    desc: 'Leech Core + Reinforced Plating: +2 HP за убийство за каждый стак Reinforced Plating.',
+    requires: {
+      leech_core: 1,
+      reinforced_plating: 1,
+    },
+    scalingItem: 'reinforced_plating',
+    modifiers: [
+      { target: 'player.healOnKill', op: 'add', value: 2 },
     ],
   },
 };

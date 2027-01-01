@@ -99,6 +99,7 @@ export class Game {
     this.pendingChoice = null;
     this._pendingExplosions = [];
     this._shieldRegenTimer = 0;
+    this._pulseTimer = 0;
     this.playerStats = null;
     this.weaponStats = {};
     this._recomputeStats();
@@ -684,6 +685,10 @@ export class Game {
       chainJumps: 0,
       explosiveDamage: 0,
       explosiveRadius: 0,
+      healOnKill: 0,
+      pulseDamage: 0,
+      pulseRadius: 0,
+      pulseRate: 0,
       droneCount: 0,
     };
   }
@@ -979,6 +984,51 @@ export class Game {
         this._shieldRegenTimer = 0;
       }
     }
+
+    // Периодический электрический импульс (Tesla Coil).
+    const pulseRate = this.player.pulseRate;
+    if (pulseRate > 0 && this.player.pulseDamage > 0 && this.player.pulseRadius > 0) {
+      this._pulseTimer += dt;
+      const interval = 1 / pulseRate;
+      if (this._pulseTimer >= interval) {
+        this._pulseTimer = 0;
+        this._fireElectricPulse();
+      }
+    } else {
+      this._pulseTimer = 0;
+    }
+  }
+
+  /** Электрический импульс Tesla Coil: урон врагам в радиусе вокруг игрока. */
+  _fireElectricPulse() {
+    const p = this.player;
+    if (p.isDead) return;
+
+    const radius = p.pulseRadius;
+    const damage = p.pulseDamage;
+    let hitAny = false;
+
+    for (const e of this.enemies) {
+      if (e.isDead) continue;
+      const dist = Math.hypot(e.x - p.x, e.y - p.y);
+      if (dist > radius + e.size / 2) continue;
+
+      e.takeDamage(damage);
+      hitAny = true;
+
+      this.effects.spawnLightning(p.x, p.y, e.x, e.y);
+      this.effects.spawnHitSpark(e.x, e.y, Math.atan2(e.y - p.y, e.x - p.x));
+
+      if (e.isDead) {
+        this.effects.spawnExplosion(e.x, e.y, ENEMY_TYPES[e.type]?.isBoss ? 2 : 1);
+        this.sound.playExplosion();
+      }
+    }
+
+    if (!hitAny) return;
+
+    this.effects.spawnElectricPulse(p.x, p.y, radius);
+    this.sound.playZap();
   }
 
   /** Обновление дропов: движение к игроку (магнит) и подбор. */
@@ -1519,6 +1569,14 @@ export class Game {
 
     this.kills += 1;
 
+    if (this.player.healOnKill > 0 && !this.player.isDead) {
+      const hpBefore = this.player.hp;
+      this.player.applyHeal(this.player.healOnKill);
+      if (this.player.hp > hpBefore) {
+        this.effects.spawnHealPulse(this.player.x, this.player.y);
+      }
+    }
+
     const amount = Math.max(0, enemy.reward ?? CONFIG.enemyReward);
     if (amount > 0) {
       this.scrap += amount;
@@ -1790,6 +1848,7 @@ export class Game {
     this.pendingChoice = null;
     this._pendingExplosions = [];
     this._shieldRegenTimer = 0;
+    this._pulseTimer = 0;
     this._applyGarageLoadoutToRun();
     this._recomputeStats();
 

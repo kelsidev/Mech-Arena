@@ -27,6 +27,10 @@ export class Player {
     this.chainJumps = 0;
     this.explosiveDamage = 0;
     this.explosiveRadius = 0;
+    this.healOnKill = 0;
+    this.pulseDamage = 0;
+    this.pulseRadius = 0;
+    this.pulseRate = 0;
     this.droneCount = 0;   // кол-во Repair Bot дронов (визуал)
 
     // Анимация орбиты дронов.
@@ -65,6 +69,10 @@ export class Player {
     this.chainJumps      = stats.chainJumps      ?? 0;
     this.explosiveDamage = stats.explosiveDamage ?? 0;
     this.explosiveRadius = stats.explosiveRadius ?? 0;
+    this.healOnKill      = stats.healOnKill      ?? 0;
+    this.pulseDamage     = stats.pulseDamage     ?? 0;
+    this.pulseRadius     = stats.pulseRadius     ?? 0;
+    this.pulseRate       = stats.pulseRate       ?? 0;
     this.droneCount      = stats.droneCount      ?? 0;
 
     // Прирост максимального HP сразу лечит на дельту (feel-good при подборе).
