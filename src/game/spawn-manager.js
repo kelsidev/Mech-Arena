@@ -47,6 +47,11 @@ export class SpawnManager {
     this.reset();
   }
 
+  /** Задать точки появления выбранной арены. */
+  setPoints(points) {
+    this.points = Array.isArray(points) ? points : SPAWN_POINTS;
+  }
+
   /** Полный сброс: спека снята, счётчики обнулены. */
   reset() {
     this.activeSpec = null;

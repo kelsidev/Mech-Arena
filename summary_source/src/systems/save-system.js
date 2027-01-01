@@ -6,6 +6,7 @@
 import { ITEMS, DEFAULT_UNLOCKED_ITEMS } from '../config/items.js';
 import { HULLS, DEFAULT_HULL_ID } from '../config/hulls.js';
 import { WEAPONS, DEFAULT_UNLOCKED_WEAPONS } from '../config/weapons.js';
+import { ARENAS, DEFAULT_ARENA_ID } from '../config/arenas.js';
 import { SLOT_DEFINITIONS } from './equipment-system.js';
 
 const STORAGE_KEY = 'scrapArena.save.v1';
@@ -27,6 +28,10 @@ function normalizeUnlocked(value) {
 
 function normalizeHull(value) {
   return typeof value === 'string' && HULLS[value] ? value : DEFAULT_HULL_ID;
+}
+
+function normalizeArena(value) {
+  return typeof value === 'string' && ARENAS[value] ? value : DEFAULT_ARENA_ID;
 }
 
 function normalizeUnlockedWeapons(value) {
@@ -88,6 +93,7 @@ export class SaveSystem {
       unlockedItems: normalizeUnlocked(null),
       unlockedWeapons: normalizeUnlockedWeapons(null),
       selectedHull: DEFAULT_HULL_ID,
+      selectedArena: DEFAULT_ARENA_ID,
       garageLoadout: createEmptyLoadout(),
     };
     if (!this.storage) return fallback;
@@ -104,6 +110,7 @@ export class SaveSystem {
         unlockedItems,
         unlockedWeapons: normalizeUnlockedWeapons(parsed?.unlockedWeapons),
         selectedHull: normalizeHull(parsed?.selectedHull),
+        selectedArena: normalizeArena(parsed?.selectedArena),
         garageLoadout: normalizeGarageLoadout(parsed?.garageLoadout, unlockedItems),
       };
     } catch (_) {
@@ -130,6 +137,9 @@ export class SaveSystem {
         selectedHull: progress.selectedHull !== undefined
           ? normalizeHull(progress.selectedHull)
           : current.selectedHull,
+        selectedArena: progress.selectedArena !== undefined
+          ? normalizeArena(progress.selectedArena)
+          : current.selectedArena,
         garageLoadout: normalizeGarageLoadout(
           progress.garageLoadout !== undefined
             ? progress.garageLoadout

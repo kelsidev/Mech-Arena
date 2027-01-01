@@ -135,6 +135,14 @@ export const GARAGE_LAYOUT = {
     buttonH: 11,
     gap: 2,
   },
+  arenaSelector: {
+    labelX: 190,
+    startX: 228,
+    y: 7,
+    buttonW: 72,
+    buttonH: 14,
+    gap: 4,
+  },
   slots: {
     startX: 172,
     startY: 46,
@@ -180,6 +188,16 @@ export function getGarageHullRect(index) {
   return {
     x: startX + index * (buttonW + gap),
     y: startY,
+    w: buttonW,
+    h: buttonH,
+  };
+}
+
+export function getGarageArenaRect(index) {
+  const { startX, y, buttonW, buttonH, gap } = GARAGE_LAYOUT.arenaSelector;
+  return {
+    x: startX + index * (buttonW + gap),
+    y,
     w: buttonW,
     h: buttonH,
   };

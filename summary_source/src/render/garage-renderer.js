@@ -1,12 +1,14 @@
 import { CONFIG } from '../config/config.js';
 import { ITEMS, ITEM_RARITY, UNLOCK_COSTS } from '../config/items.js';
 import { HULLS, HULL_ORDER, DEFAULT_HULL_ID } from '../config/hulls.js';
+import { ARENAS, ARENA_ORDER } from '../config/arenas.js';
 import { SLOT_DEFINITIONS } from '../systems/equipment-system.js';
 import {
   GARAGE_LAYOUT,
   getGarageSlotRect,
   getGarageCatalogRect,
   getGarageHullRect,
+  getGarageArenaRect,
 } from '../utils/ui-layout.js';
 import { renderArena } from './arena-renderer.js';
 
@@ -33,6 +35,7 @@ export class GarageRenderer {
 
     this._renderBackground(ctx);
     this._renderHeader(ctx);
+    this._renderArenaSelector(ctx);
     this._renderPreview(ctx);
     this._renderHullSelector(ctx);
     this._renderStats(ctx);
@@ -53,7 +56,7 @@ export class GarageRenderer {
     const world = this.game.world;
     const camX = Math.floor((world.width - W) / 2);
     const camY = Math.floor((world.height - H) / 2);
-    renderArena(ctx, camX, camY, W, H);
+    renderArena(ctx, camX, camY, W, H, this.game.currentArenaId);
 
     // Затемнение: гараж темнее и холоднее, чем главное меню.
     const shade = ctx.createLinearGradient(0, 0, 0, H);
@@ -176,6 +179,50 @@ export class GarageRenderer {
       ctx.fillRect(p.x + p.w - 8, p.y + p.h - 2, 8, 2);
       ctx.fillRect(p.x + p.w - 2, p.y + p.h - 8, 2, 8);
     }
+  }
+
+  // === Выбор арены ===
+
+  _renderArenaSelector(ctx) {
+    const g = this.game;
+    const { labelX, y, buttonH } = GARAGE_LAYOUT.arenaSelector;
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 6px monospace';
+    ctx.fillStyle = '#8a90a0';
+    ctx.fillText('АРЕНА', labelX, y + buttonH / 2 + 0.5);
+
+    for (let i = 0; i < ARENA_ORDER.length; i++) {
+      const arena = ARENAS[ARENA_ORDER[i]];
+      if (!arena) continue;
+
+      const r = getGarageArenaRect(i);
+      const { x, w, h } = r;
+      const selected = g.selectedArenaId === arena.id;
+
+      ctx.fillStyle = selected ? 'rgba(30, 38, 52, 0.96)' : 'rgba(8, 10, 15, 0.78)';
+      ctx.fillRect(x, y, w, h);
+
+      ctx.strokeStyle = selected ? '#e8b44a' : '#2a2f3a';
+      ctx.lineWidth = selected ? 1.5 : 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+
+      // Цветная метка темы арены.
+      if (arena.theme?.accent) {
+        ctx.fillStyle = arena.theme.accent;
+        ctx.fillRect(x + 2, y + h - 3, w - 4, 2);
+      }
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = selected ? 'bold 6px monospace' : '6px monospace';
+      ctx.fillStyle = selected ? '#fff6d0' : '#8a90a0';
+      ctx.fillText(arena.name, x + w / 2, y + h / 2 + 0.5);
+    }
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
   }
 
   // === Превью робота ===

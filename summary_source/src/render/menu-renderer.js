@@ -35,7 +35,7 @@ export class MenuRenderer {
     const world = this.game.world;
     const camX = Math.floor((world.width - W) / 2);
     const camY = Math.floor((world.height - H) / 2);
-    renderArena(ctx, camX, camY, W, H);
+    renderArena(ctx, camX, camY, W, H, this.game.currentArenaId);
 
     // Затемнение сцены, чтобы передний план читался.
     const shade = ctx.createLinearGradient(0, 0, 0, H);

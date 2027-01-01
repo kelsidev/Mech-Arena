@@ -197,6 +197,28 @@ export class EffectsManager {
     this.addShake(6 * scale, 0.35);
   }
 
+  /** Выброс пара из заводской вентиляции. */
+  spawnSteamVent(x, y, radius) {
+    this.rings.push(new Shockwave(x, y, radius, 0.35, '#d8f0ea'));
+    this.rings.push(new Shockwave(x, y, radius * 0.65, 0.25, '#ffffff'));
+
+    const count = 18;
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const speed = 40 + Math.random() * 110;
+      this._addParticle(x, y, {
+        vx: Math.cos(a) * speed,
+        vy: Math.sin(a) * speed,
+        life: 0.28 + Math.random() * 0.34,
+        size: 3 + Math.floor(Math.random() * 3),
+        color: i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#cfe8e2' : '#9fb5af',
+        drag: 3.5,
+      });
+    }
+
+    this.addShake(2.5, 0.18);
+  }
+
   spawnSpawnFlash(x, y) {
     this.rings.push(new Shockwave(x, y, 10, 0.22, '#ff5050'));
     this.rings.push(new Shockwave(x, y, 6,  0.16, '#ffb0b0'));

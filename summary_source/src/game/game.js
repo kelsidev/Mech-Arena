@@ -2,6 +2,7 @@ import { CONFIG } from '../config/config.js';
 import { WEAPONS, WEAPON_UNLOCK_COSTS } from '../config/weapons.js';
 import { ITEMS, SYNERGIES, UNLOCK_COSTS } from '../config/items.js';
 import { HULLS, HULL_ORDER, DEFAULT_HULL_ID } from '../config/hulls.js';
+import { ARENAS, ARENA_ORDER, DEFAULT_ARENA_ID, getArenaDefinition } from '../config/arenas.js';
 import { clamp } from '../utils/math.js';
 import {
   getWeaponSlotRect,
@@ -11,6 +12,7 @@ import {
   getGarageSlotRect,
   getGarageCatalogRect,
   getGarageHullRect,
+  getGarageArenaRect,
   getShopOfferRect,
   getShopTabRect,
   INVENTORY_GRID,
@@ -36,7 +38,7 @@ import { ModifierSystem } from '../systems/modifier-system.js';
 import { ItemSystem } from '../systems/item-system.js';
 import { PartsPool } from '../systems/parts-pool.js';
 import { EquipmentSystem, SLOT_DEFINITIONS } from '../systems/equipment-system.js';
-import { SaveSystem } from '../systems/save-system.js?v=2';
+import { SaveSystem } from '../systems/save-system.js?v=3';
 
 const SHIELD_REGEN_INTERVAL = 8; // сек между восстановлениями щита
 const MAX_EXPLOSION_CHAIN = 5;   // предохранитель от бесконечной цепной реакции
@@ -82,6 +84,10 @@ export class Game {
     this.unlockedItems = new Set(progress.unlockedItems);
     this.unlockedWeapons = new Set(progress.unlockedWeapons);
     this.selectedHullId = progress.selectedHull ?? DEFAULT_HULL_ID;
+    this.selectedArenaId = ARENAS[progress.selectedArena]
+      ? progress.selectedArena
+      : DEFAULT_ARENA_ID;
+    this.currentArenaId = this.selectedArenaId;
 
     // Система предметов, слотов и модификаторов
     this.itemSystem = new ItemSystem();
@@ -114,7 +120,11 @@ export class Game {
     this.mineRechargeTimer = 0;
 
     // Низкоуровневый спавнер и высокоуровневый менеджер волн.
-    this.spawnManager = new SpawnManager();
+    this.spawnManager = new SpawnManager({
+      points: getArenaDefinition(this.currentArenaId).spawnPoints,
+    });
+    this.arenaHazards = [];
+    this.arenaTime = 0;
     this.waveManager = new WaveManager({
       spawnManager: this.spawnManager,
       onWaveStart:         (n, def) => this._onWaveStart(n, def),
@@ -459,6 +469,15 @@ export class Game {
         this._onGarageHullClick(hullId);
       }, 'garage');
     }
+
+    for (let i = 0; i < ARENA_ORDER.length; i++) {
+      const arenaId = ARENA_ORDER[i];
+      const r = getGarageArenaRect(i);
+      this.input.addUIButton(r.x, r.y, r.w, r.h, () => {
+        if (this.state !== 'garage') return;
+        this._onGarageArenaClick(arenaId);
+      }, 'garage');
+    }
   }
 
   _onGarageHullClick(hullId) {
@@ -467,6 +486,14 @@ export class Game {
     this.garageSelectedItem = null;
     this._persistProgress();
     this._refreshGaragePreview();
+    this.sound.playUIClick();
+  }
+
+  _onGarageArenaClick(arenaId) {
+    if (!ARENAS[arenaId] || this.selectedArenaId === arenaId) return;
+    this.selectedArenaId = arenaId;
+    this.currentArenaId = arenaId;
+    this._persistProgress();
     this.sound.playUIClick();
   }
 
@@ -637,6 +664,7 @@ export class Game {
       unlockedItems: [...this.unlockedItems],
       unlockedWeapons: [...this.unlockedWeapons],
       selectedHull: this.selectedHullId,
+      selectedArena: this.selectedArenaId,
       garageLoadout: this._getGarageLoadoutSnapshot(),
     });
   }
@@ -1290,6 +1318,7 @@ export class Game {
     }
 
     this._updateSpawning(dt);
+    this._updateArenaHazards(dt);
     this._updateMines(dt);
     this._updateEnemies(dt);
     this._processExplosions();
@@ -1630,12 +1659,131 @@ export class Game {
            Math.abs(b.y - this.player.y) <= bHalf + pHalf;
   }
 
+  // === Арена и опасности окружения ===
+
+  /** Подготовить выбранную арену к новому забегу. */
+  _setupArenaRun() {
+    const arena = getArenaDefinition(this.selectedArenaId);
+    this.currentArenaId = arena.id;
+    this.spawnManager.setPoints(arena.spawnPoints);
+    this.arenaTime = 0;
+    this.arenaHazards = (arena.hazards ?? []).map((hazard) => ({
+      ...hazard,
+      state: 'idle',
+      progress: 0,
+      _erupted: false,
+    }));
+  }
+
+  _updateArenaHazards(dt) {
+    if (this.arenaHazards.length === 0) return;
+
+    this.arenaTime += dt;
+
+    for (const h of this.arenaHazards) {
+      const cycle = (this.arenaTime + (h.phase ?? 0)) % h.interval;
+      const warningStart = h.interval - h.warning - h.active;
+
+      if (cycle < warningStart) {
+        h.state = 'idle';
+        h.progress = 0;
+        h._erupted = false;
+      } else if (cycle < warningStart + h.warning) {
+        h.state = 'warning';
+        h.progress = (cycle - warningStart) / h.warning;
+        h._erupted = false;
+      } else {
+        h.state = 'active';
+        h.progress = (cycle - warningStart - h.warning) / h.active;
+        if (!h._erupted) {
+          h._erupted = true;
+          this._eruptHazard(h);
+        }
+      }
+    }
+  }
+
+  _eruptHazard(h) {
+    this.effects.spawnSteamVent(h.x, h.y, h.radius);
+    this.sound.playSteam();
+
+    if (!this.player.isDead) {
+      const pd = Math.hypot(this.player.x - h.x, this.player.y - h.y);
+      if (pd <= h.radius + this.player.size / 2) {
+        this.player.takeDamage(h.damage);
+      }
+    }
+
+    for (const e of this.enemies) {
+      if (e.isDead) continue;
+      const ed = Math.hypot(e.x - h.x, e.y - h.y);
+      if (ed <= h.radius + e.size / 2) {
+        e.takeDamage(h.damage);
+        if (e.isDead) {
+          this.effects.spawnExplosion(e.x, e.y, e.type === 'boss' ? 2 : 1);
+        }
+      }
+    }
+  }
+
+  _renderArenaHazards(ctx) {
+    for (const h of this.arenaHazards) {
+      if (h.state === 'idle') continue;
+
+      const x = Math.round(h.x);
+      const y = Math.round(h.y);
+
+      ctx.save();
+
+      if (h.state === 'warning') {
+        const pulse = 0.35 + 0.35 * h.progress + 0.08 * Math.sin(this.arenaTime * 22);
+        ctx.globalAlpha = Math.min(0.75, pulse);
+        ctx.fillStyle = '#e08a2e';
+        ctx.beginPath();
+        ctx.arc(x, y, h.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalAlpha = 0.55;
+        ctx.strokeStyle = '#ffb347';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(x, y, h.radius, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.globalAlpha = 0.95;
+        ctx.strokeStyle = '#ffd27a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(x, y, Math.max(1, h.radius * h.progress), 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        const remaining = 1 - Math.min(1, h.progress);
+        ctx.globalAlpha = 0.30 + 0.25 * remaining;
+        ctx.fillStyle = '#e8f4f0';
+        ctx.beginPath();
+        ctx.arc(x, y, h.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalAlpha = 0.85 * remaining;
+        ctx.strokeStyle = '#cfe8e2';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(x, y, h.radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+  }
+
   restartRun() {
     this.enemies.length = 0;
     this.bullets.length = 0;
     this.mines.length = 0;
     this.effects.clear();
     this.itemPickups.length = 0;
+
+    this._setupArenaRun();
 
     this.minesLeft = CONFIG.mineCount;
     this.mineRechargeTimer = 0;
@@ -1715,7 +1863,8 @@ export class Game {
 
     ctx.save();
     ctx.translate(-camX, -camY);
-    renderArena(ctx, camX, camY, viewW, viewH);
+    renderArena(ctx, camX, camY, viewW, viewH, this.currentArenaId);
+    this._renderArenaHazards(ctx);
     this.spawnManager.render(ctx);
     this.renderMines(ctx);
     this.renderEnemies(ctx);

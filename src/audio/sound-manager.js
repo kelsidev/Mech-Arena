@@ -149,6 +149,18 @@ export class SoundManager {
     this._playNoise(t, 0.15, 0.35, 'highpass', 1800, 600);
   }
 
+  /** Выброс горячего пара (заводская арена). */
+  playSteam() {
+    if (!this.enabled) return;
+    this.init();
+    if (!this.ctx) return;
+    this._resume();
+    const t = this.ctx.currentTime;
+
+    this._playNoise(t, 0.28, 0.28, 'bandpass', 1600, 420, 1.4);
+    this._playTone(t, 'sine', 130, 55, 0.22, 0.12);
+  }
+
   playPlayerHit() {
     if (!this.enabled) return;
     this.init();
