@@ -60,16 +60,12 @@ export class Game {
     this.player = new Player(this.world.width / 2, this.world.height / 2);
     this.camera = { x: 0, y: 0 };
 
-    this.weapons = {
-      machineGun:     new Weapon(WEAPONS.machineGun),
-      heavyMG:        new Weapon(WEAPONS.heavyMG),
-      shotgun:        new Weapon(WEAPONS.shotgun),
-      laser:          new Weapon(WEAPONS.laser),
-      rocketLauncher: new Weapon(WEAPONS.rocketLauncher),
-    };
-    this.weaponOrder = [
-      'machineGun', 'heavyMG', 'shotgun', 'laser', 'rocketLauncher',
-    ];
+    // Оружие строится из реестра WEAPONS: порядок ключей задаёт слоты HUD.
+    this.weapons = {};
+    this.weaponOrder = Object.keys(WEAPONS);
+    for (const key of this.weaponOrder) {
+      this.weapons[key] = new Weapon(WEAPONS[key]);
+    }
     this.currentWeaponKey = 'machineGun';
 
     this._registerWeaponSlotButtons();
@@ -1195,7 +1191,7 @@ export class Game {
   _registerWeaponSlotButtons() {
     for (let i = 0; i < this.weaponOrder.length; i++) {
       const key = this.weaponOrder[i];
-      const r = getWeaponSlotRect(i);
+      const r = getWeaponSlotRect(i, this.weaponOrder.length);
       this.input.addUIButton(r.x, r.y, r.w, r.h, () => {
         this.switchWeapon(key);
       });
@@ -1296,11 +1292,12 @@ export class Game {
       }
     }
 
-    if (this.input.wasPressed('Digit1')) this.switchWeapon('machineGun');
-    if (this.input.wasPressed('Digit2')) this.switchWeapon('heavyMG');
-    if (this.input.wasPressed('Digit3')) this.switchWeapon('shotgun');
-    if (this.input.wasPressed('Digit4')) this.switchWeapon('laser');
-    if (this.input.wasPressed('Digit5')) this.switchWeapon('rocketLauncher');
+    const maxDigitKeys = Math.min(this.weaponOrder.length, 9);
+    for (let i = 0; i < maxDigitKeys; i++) {
+      if (this.input.wasPressed(`Digit${i + 1}`)) {
+        this.switchWeapon(this.weaponOrder[i]);
+      }
+    }
     if (this.input.wasPressed('KeyQ') || this.input.wasPressed('Tab')) {
       this.cycleWeapon();
     }

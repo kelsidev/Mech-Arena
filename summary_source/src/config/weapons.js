@@ -85,6 +85,44 @@ export const WEAPONS = {
     explosionRadius: 48,      // px — радиус поражения
     explosionDamage: 35,      // урон всем в радиусе (включая цель попадания)
   },
+  // Рельсотрон — редкий мощный выстрел, пробивает цепочку врагов насквозь.
+  railgun: {
+    name: 'Railgun',
+    desc: 'Рельсотрон: мощный точный выстрел, пробивает до 3 целей.',
+    fireRate: 0.9,
+    damage: 75,
+    bulletSpeed: 1100,
+    spread: 0,
+    pellets: 1,
+    bulletLife: 0.8,
+    bulletSize: 4,
+    color: '#ff7be5',
+    muzzleOffset: CONFIG.weaponMuzzleOffset,
+    magazineSize: 3,
+    reloadTime: 2.2,
+    pierce: true,
+    pierceCount: 2,
+  },
+  // Тесла — короткие разряды, каждый выстрел запускает цепную молнию.
+  tesla: {
+    name: 'Tesla',
+    desc: 'Тесла: короткие разряды, цепная молния перескакивает по врагам.',
+    fireRate: 5,
+    damage: 6,
+    bulletSpeed: 440,
+    spread: 0.05,
+    pellets: 1,
+    bulletLife: 0.35,
+    bulletSize: 3,
+    color: '#b388ff',
+    muzzleOffset: CONFIG.weaponMuzzleOffset,
+    magazineSize: 24,
+    reloadTime: 1.8,
+    chainChance: 1,
+    chainDamage: 7,
+    chainRadius: 60,
+    chainJumps: 2,
+  },
 };
 
 // === Магазин разблокировок оружия ===
@@ -95,6 +133,8 @@ export const WEAPON_UNLOCK_COSTS = {
   shotgun:        55,
   laser:          70,
   rocketLauncher: 85,
+  railgun:        100,
+  tesla:          110,
 };
 
 // Стартовый набор оружия: всё, для чего нет цены разблокировки.

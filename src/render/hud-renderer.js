@@ -46,7 +46,7 @@ export class HudRenderer {
 
     ctx.fillText(`POS ${Math.round(g.player.x)},${Math.round(g.player.y)}`, 6, 6);
     ctx.fillText(`CAM ${Math.round(g.camera.x)},${Math.round(g.camera.y)}`, 6, 16);
-    ctx.fillText(`1/2/3/4/5/Q — оружие  R — перезарядка  F — мина`, 6, 26);
+    ctx.fillText(`1–${g.weaponOrder.length}/Q — оружие  R — перезарядка  F — мина`, 6, 26);
   }
 
   _renderWaveInfo(ctx) {
@@ -340,8 +340,9 @@ export class HudRenderer {
       const w = g.weapons[key];
       const unlocked = g.isWeaponUnlocked(key);
       const isActive = unlocked && key === g.currentWeaponKey;
-      const r = getWeaponSlotRect(i);
+      const r = getWeaponSlotRect(i, g.weaponOrder.length);
       const { x, y, w: slotW, h: slotH } = r;
+      const compact = slotW < 56;
 
       ctx.fillStyle = !unlocked
         ? 'rgba(0, 0, 0, 0.45)'
@@ -355,13 +356,18 @@ export class HudRenderer {
       ctx.strokeRect(x - 0.5, y - 0.5, slotW + 1, slotH + 1);
 
       ctx.textAlign = 'left';
-      ctx.font = 'bold 8px monospace';
+      ctx.font = `bold ${compact ? 7 : 8}px monospace`;
       ctx.fillStyle = !unlocked ? '#3d4350' : isActive ? '#e8b44a' : '#5a5f6a';
-      ctx.fillText(`${i + 1}`, x + 3, y + 3);
+      ctx.fillText(`${i + 1}`, x + (compact ? 2 : 3), y + 3);
 
-      ctx.font = '7px monospace';
+      ctx.font = `${compact ? 6 : 7}px monospace`;
       ctx.fillStyle = !unlocked ? '#4a5160' : isActive ? '#fff6d0' : '#8a90a0';
-      ctx.fillText(w.name.slice(0, 10), x + 12, y + 3);
+      const maxNameChars = compact ? 9 : 10;
+      ctx.fillText(
+        w.name.slice(0, maxNameChars),
+        x + (compact ? 8 : 12),
+        y + 3
+      );
 
       ctx.textAlign = 'right';
       if (!unlocked) {
@@ -471,8 +477,14 @@ export class HudRenderer {
     rows.push(['ПЕРЕЗАРЯДКА', w.reloadTime.toFixed(1) + 'с']);
 
     if (w.pellets > 1) rows.push(['ДРОБЬ', w.pellets + '×']);
-    if (w.pierce)      rows.push(['ПРОБИТИЕ', '∞']);
+    if (w.pierce) {
+      const pierceLabel = w.pierceCount >= 999 ? '∞' : `${w.pierceCount + 1} цел.`;
+      rows.push(['ПРОБИТИЕ', pierceLabel]);
+    }
     if (w.explosive)   rows.push(['ВЗРЫВ', `${w.explosionRadius}px / ${w.explosionDamage}`]);
+    if (w.chainChance > 0) {
+      rows.push(['ЦЕПЬ', `${Math.round(w.chainChance * 100)}% / ${w.chainRadius}px`]);
+    }
 
     if (w.spread > 0) {
       rows.push(['РАЗБРОС', Math.round(w.spread * 180 / Math.PI) + '°']);

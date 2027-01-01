@@ -9,10 +9,19 @@ export const WEAPON_BAR = {
   gap: 2,
   startX: 6,
   startY: 56,
+  // Панель статов оружия начинается на x = 334, оставляем зазор.
+  maxRight: 330,
 };
 
-export function getWeaponSlotRect(index) {
-  const { slotW, slotH, gap, startX, startY } = WEAPON_BAR;
+/**
+ * Прямоугольник слота оружия. При большом числе стволов слоты
+ * автоматически сжимаются, чтобы не заходить на панель статов.
+ */
+export function getWeaponSlotRect(index, count = 5) {
+  const { slotW: maxSlotW, slotH, gap, startX, startY, maxRight } = WEAPON_BAR;
+  const slots = Math.max(1, count);
+  const availableW = maxRight - startX - (slots - 1) * gap;
+  const slotW = Math.min(maxSlotW, Math.floor(availableW / slots));
   return {
     x: startX + index * (slotW + gap),
     y: startY,
