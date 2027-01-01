@@ -36,7 +36,7 @@ import { ModifierSystem } from '../systems/modifier-system.js';
 import { ItemSystem } from '../systems/item-system.js';
 import { PartsPool } from '../systems/parts-pool.js';
 import { EquipmentSystem, SLOT_DEFINITIONS } from '../systems/equipment-system.js';
-import { SaveSystem } from '../systems/save-system.js';
+import { SaveSystem } from '../systems/save-system.js?v=2';
 
 const SHIELD_REGEN_INTERVAL = 8; // сек между восстановлениями щита
 const MAX_EXPLOSION_CHAIN = 5;   // предохранитель от бесконечной цепной реакции
@@ -89,6 +89,7 @@ export class Game {
     this.equipmentSystem = new EquipmentSystem();
     // Сборка из гаража: хранится между забегами и применяется в начале каждого.
     this.garageEquipment = new EquipmentSystem();
+    this._restoreGarageLoadout(progress.garageLoadout);
     this.garageSelectedItem = null;
     this.garagePreview = null;
     this.modifierSystem = new ModifierSystem();
@@ -473,6 +474,7 @@ export class Game {
     const res = this.garageEquipment.unequip(slotKey);
     if (!res.ok) return;
     this.garageSelectedItem = res.previousItem ?? null;
+    this._persistProgress();
     this._refreshGaragePreview();
     this.sound.playUIClick();
   }
@@ -493,6 +495,7 @@ export class Game {
     if (equippedSlot) {
       this.garageEquipment.unequip(equippedSlot);
       this.garageSelectedItem = itemId;
+      this._persistProgress();
       this._refreshGaragePreview();
       this.sound.playUIClick();
       return;
@@ -514,6 +517,7 @@ export class Game {
     const res = this.garageEquipment.equip(itemId, targetKey);
     if (!res.ok) return;
     this.garageSelectedItem = itemId;
+    this._persistProgress();
     this._refreshGaragePreview();
     this.sound.playUIClick();
   }
@@ -603,12 +607,37 @@ export class Game {
     return this.unlockedWeapons.has(weaponKey);
   }
 
+  _getGarageLoadoutSnapshot() {
+    const loadout = {};
+    for (const slot of SLOT_DEFINITIONS) {
+      loadout[slot.key] = this.garageEquipment.getSlotItem(slot.key);
+    }
+    return loadout;
+  }
+
+  _restoreGarageLoadout(loadout) {
+    if (!loadout || typeof loadout !== 'object') return;
+
+    for (const slot of SLOT_DEFINITIONS) {
+      const itemId = loadout[slot.key];
+      if (typeof itemId !== 'string') continue;
+
+      const def = ITEMS[itemId];
+      if (!def || def.type !== slot.type) continue;
+      if (!this.isItemUnlocked(itemId)) continue;
+      if (this.garageEquipment.findSlotWithItem(itemId)) continue;
+
+      this.garageEquipment.equip(itemId, slot.key);
+    }
+  }
+
   _persistProgress() {
     this.saveSystem.save({
       totalScrap: this.totalScrap,
       unlockedItems: [...this.unlockedItems],
       unlockedWeapons: [...this.unlockedWeapons],
       selectedHull: this.selectedHullId,
+      garageLoadout: this._getGarageLoadoutSnapshot(),
     });
   }
 

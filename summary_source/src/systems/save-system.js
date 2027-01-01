@@ -6,6 +6,7 @@
 import { ITEMS, DEFAULT_UNLOCKED_ITEMS } from '../config/items.js';
 import { HULLS, DEFAULT_HULL_ID } from '../config/hulls.js';
 import { WEAPONS, DEFAULT_UNLOCKED_WEAPONS } from '../config/weapons.js';
+import { SLOT_DEFINITIONS } from './equipment-system.js';
 
 const STORAGE_KEY = 'scrapArena.save.v1';
 
@@ -38,6 +39,36 @@ function normalizeUnlockedWeapons(value) {
   return [...unlocked];
 }
 
+function createEmptyLoadout() {
+  const loadout = {};
+  for (const slot of SLOT_DEFINITIONS) loadout[slot.key] = null;
+  return loadout;
+}
+
+// Сохраняем только корректные и открытые предметы в подходящих слотах.
+// Повреждённые, закрытые и дублирующиеся записи отбрасываются поштучно.
+function normalizeGarageLoadout(value, unlockedItems) {
+  const loadout = createEmptyLoadout();
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return loadout;
+
+  const unlocked = new Set(unlockedItems);
+  const usedItems = new Set();
+
+  for (const slot of SLOT_DEFINITIONS) {
+    const itemId = value[slot.key];
+    if (typeof itemId !== 'string') continue;
+
+    const def = ITEMS[itemId];
+    if (!def || def.type !== slot.type) continue;
+    if (!unlocked.has(itemId) || usedItems.has(itemId)) continue;
+
+    loadout[slot.key] = itemId;
+    usedItems.add(itemId);
+  }
+
+  return loadout;
+}
+
 export class SaveSystem {
   constructor(storage) {
     this.storage = storage ?? this._resolveStorage();
@@ -57,6 +88,7 @@ export class SaveSystem {
       unlockedItems: normalizeUnlocked(null),
       unlockedWeapons: normalizeUnlockedWeapons(null),
       selectedHull: DEFAULT_HULL_ID,
+      garageLoadout: createEmptyLoadout(),
     };
     if (!this.storage) return fallback;
 
@@ -65,12 +97,14 @@ export class SaveSystem {
       if (!raw) return fallback;
 
       const parsed = JSON.parse(raw);
+      const unlockedItems = normalizeUnlocked(parsed?.unlockedItems);
 
       return {
         totalScrap: normalizeScrap(parsed?.totalScrap),
-        unlockedItems: normalizeUnlocked(parsed?.unlockedItems),
+        unlockedItems,
         unlockedWeapons: normalizeUnlockedWeapons(parsed?.unlockedWeapons),
         selectedHull: normalizeHull(parsed?.selectedHull),
+        garageLoadout: normalizeGarageLoadout(parsed?.garageLoadout, unlockedItems),
       };
     } catch (_) {
       return fallback;
@@ -82,19 +116,26 @@ export class SaveSystem {
 
     try {
       const current = this.load();
+      const unlockedItems = progress.unlockedItems !== undefined
+        ? normalizeUnlocked(progress.unlockedItems)
+        : current.unlockedItems;
       const data = {
         totalScrap: progress.totalScrap !== undefined
           ? normalizeScrap(progress.totalScrap)
           : current.totalScrap,
-        unlockedItems: progress.unlockedItems !== undefined
-          ? normalizeUnlocked(progress.unlockedItems)
-          : current.unlockedItems,
+        unlockedItems,
         unlockedWeapons: progress.unlockedWeapons !== undefined
           ? normalizeUnlockedWeapons(progress.unlockedWeapons)
           : current.unlockedWeapons,
         selectedHull: progress.selectedHull !== undefined
           ? normalizeHull(progress.selectedHull)
           : current.selectedHull,
+        garageLoadout: normalizeGarageLoadout(
+          progress.garageLoadout !== undefined
+            ? progress.garageLoadout
+            : current.garageLoadout,
+          unlockedItems
+        ),
       };
       this.storage.setItem(STORAGE_KEY, JSON.stringify(data));
       return true;
