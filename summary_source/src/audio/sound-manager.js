@@ -185,6 +185,19 @@ export class SoundManager {
     this._playNoise(t, 0.025, 0.07, 'highpass', 2400, 2400);
   }
 
+  /** Короткий восходящий сигнал успешной разблокировки в магазине. */
+  playUnlock() {
+    if (!this.enabled) return;
+    this.init();
+    if (!this.ctx) return;
+    this._resume();
+    const t = this.ctx.currentTime;
+
+    this._playTone(t, 'triangle', 523.25, 523.25, 0.09, 0.20);
+    this._playTone(t + 0.08, 'triangle', 659.25, 659.25, 0.11, 0.22);
+    this._playTone(t + 0.17, 'triangle', 880, 880, 0.20, 0.26);
+  }
+
   /** Короткая победная фанфара: C5 E5 G5 C6 + финальный подъём. */
   playVictory() {
     if (!this.enabled) return;

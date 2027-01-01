@@ -127,6 +127,7 @@ export const GARAGE_LAYOUT = {
   detailsPanel: { x: 164, y: 196, w: 308, h: 36 },
   startButton:  { x: 360, y: 236, w: 112, h: 26 },
   backButton:   { x: 268, y: 236, w: 86,  h: 26 },
+  shopButton:   { x: 162, y: 236, w: 100, h: 26 },
   slots: {
     startX: 172,
     startY: 46,
@@ -157,6 +158,36 @@ export function getGarageSlotRect(index) {
 
 export function getGarageCatalogRect(index) {
   const { startX, startY, cols, cellW, cellH, gapX, gapY } = GARAGE_LAYOUT.catalog;
+  const col = index % cols;
+  const row = Math.floor(index / cols);
+  return {
+    x: startX + col * (cellW + gapX),
+    y: startY + row * (cellH + gapY),
+    w: cellW,
+    h: cellH,
+  };
+}
+
+// Экран магазина разблокировок. Одна точка правды для рендера (ShopRenderer)
+// и hit-теста (Game).
+export const SHOP_LAYOUT = {
+  offersPanel:  { x: 12,  y: 30,  w: 456, h: 156 },
+  detailsPanel: { x: 12,  y: 192, w: 334, h: 62  },
+  buyButton:    { x: 354, y: 192, w: 114, h: 28  },
+  backButton:   { x: 354, y: 226, w: 114, h: 28  },
+  offers: {
+    startX: 18,
+    startY: 48,
+    cols: 7,
+    cellW: 60,
+    cellH: 41,
+    gapX: 4,
+    gapY: 4,
+  },
+};
+
+export function getShopOfferRect(index) {
+  const { startX, startY, cols, cellW, cellH, gapX, gapY } = SHOP_LAYOUT.offers;
   const col = index % cols;
   const row = Math.floor(index / cols);
   return {

@@ -11,6 +11,9 @@
 //   armor     — броня
 //   engine    — двигатель
 //   module    — вспомогательный модуль
+//
+// Постоянная прогрессия: предметы из UNLOCK_COSTS покупаются в магазине
+// за металлолом; остальные доступны с начала игры (DEFAULT_UNLOCKED_ITEMS).
 
 export const ITEM_RARITY = {
   common: { key: 'common', label: 'Обычный',   color: '#8a90a0', border: '#5a5f6a', weight: 60 },
@@ -183,6 +186,28 @@ export const ITEMS = {
     ],
   },
 };
+
+// === Магазин разблокировок ===
+// Стоимость разблокировки в металлоломе. Предметы, отсутствующие в списке,
+// доступны с начала игры и отображаются в магазине как открытые.
+export const UNLOCK_COSTS = {
+  armor_piercing:    55,
+  hollow_point:      60,
+  scatter_shot:      50,
+  rapid_fire:        60,
+  electric_module:   75,
+  light_frame:       50,
+  bulwark:           55,
+  repair_bot:        65,
+  shield_generator:  65,
+  explosive_core:   130,
+  electric_core:    130,
+};
+
+// Стартовый набор: все предметы, для которых нет цены разблокировки.
+export const DEFAULT_UNLOCKED_ITEMS = Object.freeze(
+  Object.keys(ITEMS).filter(id => !(id in UNLOCK_COSTS))
+);
 
 // Синергии оборудования.
 // Проверяются по экипированным предметам; scalingItem — предмет,

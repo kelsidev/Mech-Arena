@@ -6,19 +6,20 @@
 // Пул = все детали из ITEMS, у которых не достигнут maxStacks.
 // Взвешивание по редкости: ITEM_RARITY[rarity].weight.
 //
-// Расширяемость: сюда будут добавлены новые детали (ракетница, мины,
-// ремонтный дрон, электромодуль, генератор щита) по мере их появления
-// в ITEMS. Фильтрация по разблокировке (магазин) добавится позже —
-// без изменения API потребителей (Game).
+// Фильтрация по разблокировке выполняется через необязательный предикат
+// isUnlocked(itemId), который передаёт Game (магазин). Без предиката
+// доступны все детали.
 
 import { ITEMS, ITEM_RARITY } from '../config/items.js';
 
 export class PartsPool {
   /**
    * @param {ItemSystem} itemSystem — источник состояния (owned / stacks).
+   * @param {(itemId:string)=>boolean|null} [isUnlocked] — фильтр разблокировок.
    */
-  constructor(itemSystem) {
+  constructor(itemSystem, isUnlocked = null) {
     this.itemSystem = itemSystem;
+    this.isUnlocked = typeof isUnlocked === 'function' ? isUnlocked : null;
   }
 
   /** Каталог всех деталей (для UI/гаража/магазина). */
@@ -26,9 +27,10 @@ export class PartsPool {
     return Object.values(ITEMS);
   }
 
-  /** Детали, доступные к получению: не достигнут maxStacks. */
+  /** Детали, доступные к получению: разблокированы и не достигнут maxStacks. */
   getAvailableParts() {
-    return this.itemSystem.getAvailableItems();
+    const parts = this.itemSystem.getAvailableItems();
+    return this.isUnlocked ? parts.filter(def => this.isUnlocked(def.id)) : parts;
   }
 
   /** Доступные детали, отфильтрованные по предикату. */

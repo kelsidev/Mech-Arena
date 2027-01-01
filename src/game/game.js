@@ -1,6 +1,6 @@
 import { CONFIG } from '../config/config.js';
 import { WEAPONS } from '../config/weapons.js';
-import { ITEMS, SYNERGIES } from '../config/items.js';
+import { ITEMS, SYNERGIES, UNLOCK_COSTS } from '../config/items.js';
 import { clamp } from '../utils/math.js';
 import {
   getWeaponSlotRect,
@@ -9,9 +9,11 @@ import {
   getInventoryCellRect,
   getGarageSlotRect,
   getGarageCatalogRect,
+  getShopOfferRect,
   INVENTORY_GRID,
   MENU_LAYOUT,
   GARAGE_LAYOUT,
+  SHOP_LAYOUT,
 } from '../utils/ui-layout.js';
 import { Player } from '../entities/player.js';
 import { Weapon } from '../entities/weapon.js';
@@ -22,6 +24,7 @@ import { renderArena } from '../render/arena-renderer.js';
 import { HudRenderer } from '../render/hud-renderer.js';
 import { MenuRenderer } from '../render/menu-renderer.js';
 import { GarageRenderer } from '../render/garage-renderer.js';
+import { ShopRenderer } from '../render/shop-renderer.js';
 import { SpawnManager } from './spawn-manager.js';
 import { WaveManager } from './wave-manager.js';
 import { ModifierSystem } from '../systems/modifier-system.js';
@@ -64,9 +67,18 @@ export class Game {
 
     this._registerWeaponSlotButtons();
 
+    // Постоянный прогресс: загружается из localStorage один раз при старте.
+    this.saveSystem = new SaveSystem();
+    const progress = this.saveSystem.load();
+
+    // Награда за забег (металлолом), постоянный металлолом и разблокировки.
+    this.scrap = 0;
+    this.totalScrap = progress.totalScrap;
+    this.unlockedItems = new Set(progress.unlockedItems);
+
     // Система предметов, слотов и модификаторов
     this.itemSystem = new ItemSystem();
-    this.partsPool = new PartsPool(this.itemSystem);
+    this.partsPool = new PartsPool(this.itemSystem, (id) => this.isItemUnlocked(id));
     this.equipmentSystem = new EquipmentSystem();
     // Сборка из гаража: хранится между забегами и применяется в начале каждого.
     this.garageEquipment = new EquipmentSystem();
@@ -93,14 +105,6 @@ export class Game {
     this.minesLeft = CONFIG.mineCount;
     this.mineRechargeTimer = 0;
 
-    // Постоянный прогресс: загружается из localStorage один раз при старте.
-    this.saveSystem = new SaveSystem();
-    const progress = this.saveSystem.load();
-
-    // Награда за забег (металлолом) и постоянный накопленный металлолом.
-    this.scrap = 0;
-    this.totalScrap = progress.totalScrap;
-
     // Низкоуровневый спавнер и высокоуровневый менеджер волн.
     this.spawnManager = new SpawnManager();
     this.waveManager = new WaveManager({
@@ -116,6 +120,7 @@ export class Game {
     this.hud = new HudRenderer(this);
     this.menu = new MenuRenderer(this);
     this.garage = new GarageRenderer(this);
+    this.shop = new ShopRenderer(this);
 
     this.deathTimer = 0;
 
@@ -131,8 +136,10 @@ export class Game {
     this.menuFocus = 0;
     this.menuTime = 0;
     this._menuFocusBeforeControls = 0;
+    this.shopSelectedItem = null;
     this._registerMenuButtons();
     this._registerGarageButtons();
+    this._registerShopButtons();
     this.input.setActiveUIGroup('menu');
 
     this.lastTime = performance.now();
@@ -214,6 +221,72 @@ export class Game {
     this.sound.playUIClick();
   }
 
+  // === Магазин разблокировок ===
+
+  _openShop() {
+    if (this.state !== 'garage') return;
+    this.state = 'shop';
+    const ids = Object.keys(ITEMS);
+    this.shopSelectedItem = ids.find(id => !this.isItemUnlocked(id)) ?? ids[0] ?? null;
+    this.input.setActiveUIGroup('shop');
+    this.sound.playUIClick();
+  }
+
+  _closeShop() {
+    if (this.state !== 'shop') return;
+    this.state = 'garage';
+    this.input.setActiveUIGroup('garage');
+    this.sound.playUIClick();
+  }
+
+  _registerShopButtons() {
+    const itemIds = Object.keys(ITEMS);
+    for (let i = 0; i < itemIds.length; i++) {
+      const itemId = itemIds[i];
+      const r = getShopOfferRect(i);
+      this.input.addUIButton(r.x, r.y, r.w, r.h, () => {
+        if (this.state !== 'shop') return;
+        this.shopSelectedItem = itemId;
+        this.sound.playUIClick();
+      }, 'shop');
+    }
+
+    const buy = SHOP_LAYOUT.buyButton;
+    this.input.addUIButton(buy.x, buy.y, buy.w, buy.h, () => {
+      if (this.state !== 'shop') return;
+      this._buySelectedUnlock();
+    }, 'shop');
+
+    const back = SHOP_LAYOUT.backButton;
+    this.input.addUIButton(back.x, back.y, back.w, back.h, () => {
+      if (this.state !== 'shop') return;
+      this._closeShop();
+    }, 'shop');
+  }
+
+  /** Купить выбранную в магазине разблокировку за металлолом. */
+  _buySelectedUnlock() {
+    const itemId = this.shopSelectedItem;
+    if (!itemId || !ITEMS[itemId] || this.isItemUnlocked(itemId)) return false;
+
+    const cost = UNLOCK_COSTS[itemId] ?? 0;
+    if (cost <= 0 || this.totalScrap < cost) return false;
+
+    this.totalScrap -= cost;
+    this.unlockedItems.add(itemId);
+    this._persistProgress();
+    this.sound.playUnlock();
+    return true;
+  }
+
+  _updateShop(dt) {
+    this.menuTime += dt;
+
+    if (this.input.wasPressed('Escape') || this.input.wasPressed('Backspace')) {
+      this._closeShop();
+    }
+  }
+
   _registerGarageButtons() {
     const start = GARAGE_LAYOUT.startButton;
     this.input.addUIButton(start.x, start.y, start.w, start.h, () => {
@@ -225,6 +298,12 @@ export class Game {
     this.input.addUIButton(back.x, back.y, back.w, back.h, () => {
       if (this.state !== 'garage') return;
       this._closeGarage();
+    }, 'garage');
+
+    const shop = GARAGE_LAYOUT.shopButton;
+    this.input.addUIButton(shop.x, shop.y, shop.w, shop.h, () => {
+      if (this.state !== 'garage') return;
+      this._openShop();
     }, 'garage');
 
     const slotDefs = this.garageEquipment.getSlotDefinitions();
@@ -259,6 +338,14 @@ export class Game {
   _onGarageCatalogClick(itemId) {
     const def = ITEMS[itemId];
     if (!def) return;
+
+    // Закрытый предмет нельзя экипировать: показываем его описание
+    // с ценой, а разблокировка выполняется в магазине.
+    if (!this.isItemUnlocked(itemId)) {
+      this.garageSelectedItem = itemId;
+      this.sound.playUIClick();
+      return;
+    }
 
     const equippedSlot = this.garageEquipment.findSlotWithItem(itemId);
     if (equippedSlot) {
@@ -306,6 +393,11 @@ export class Game {
     this.player.droneAngle += dt * CONFIG.repairDroneOrbitSpeed;
     if (this.player.droneAngle > Math.PI * 2) {
       this.player.droneAngle -= Math.PI * 2;
+    }
+
+    if (this.input.wasPressed('KeyM')) {
+      this._openShop();
+      return;
     }
 
     if (this.input.wasPressed('Escape') || this.input.wasPressed('Backspace')) {
@@ -357,6 +449,19 @@ export class Game {
     if (this.input.wasPressed('Enter') || this.input.wasPressed('Space')) {
       this._activateMenuFocus();
     }
+  }
+
+  // === Постоянный прогресс и разблокировки ===
+
+  isItemUnlocked(itemId) {
+    return this.unlockedItems.has(itemId);
+  }
+
+  _persistProgress() {
+    this.saveSystem.save({
+      totalScrap: this.totalScrap,
+      unlockedItems: [...this.unlockedItems],
+    });
   }
 
   // === Статы и предметы ===
@@ -479,7 +584,7 @@ export class Game {
   _applyGarageLoadoutToRun() {
     for (const slotDef of SLOT_DEFINITIONS) {
       const itemId = this.garageEquipment.getSlotItem(slotDef.key);
-      if (!itemId || !ITEMS[itemId]) continue;
+      if (!itemId || !ITEMS[itemId] || !this.isItemUnlocked(itemId)) continue;
       this.itemSystem.addItem(itemId);
       this.equipmentSystem.equip(itemId, slotDef.key);
     }
@@ -931,6 +1036,12 @@ export class Game {
       return;
     }
 
+    if (this.state === 'shop') {
+      this._updateShop(dt);
+      this.input.endFrame();
+      return;
+    }
+
     if (this.waveManager.isComplete) {
       this._updateVictory(dt);
       this.effects.update(dt);
@@ -1235,7 +1346,7 @@ export class Game {
   _addPermanentScrap(amount) {
     if (!(amount > 0)) return;
     this.totalScrap += amount;
-    this.saveSystem.save({ totalScrap: this.totalScrap });
+    this._persistProgress();
   }
 
   _resolvePlayerEnemyOverlap() {
@@ -1409,6 +1520,11 @@ export class Game {
 
     if (this.state === 'garage') {
       this.garage.render(ctx);
+      return;
+    }
+
+    if (this.state === 'shop') {
+      this.shop.render(ctx);
       return;
     }
 

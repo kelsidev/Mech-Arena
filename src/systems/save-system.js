@@ -1,13 +1,26 @@
 // Хранилище постоянного прогресса игрока (localStorage).
-// Постоянные данные (металлолом, будущие разблокировки) отделены от
+// Постоянные данные (металлолом, разблокированные предметы) отделены от
 // временного состояния забега и переживают перезапуск игры.
 // При недоступном или повреждённом хранилище используется безопасное значение по умолчанию.
 
+import { ITEMS, DEFAULT_UNLOCKED_ITEMS } from '../config/items.js';
+
 const STORAGE_KEY = 'scrapArena.save.v1';
 
-const DEFAULT_PROGRESS = {
-  totalScrap: 0,
-};
+function normalizeScrap(value) {
+  const scrap = Number(value);
+  return Number.isFinite(scrap) && scrap > 0 ? Math.floor(scrap) : 0;
+}
+
+function normalizeUnlocked(value) {
+  const unlocked = new Set(DEFAULT_UNLOCKED_ITEMS);
+  if (Array.isArray(value)) {
+    for (const id of value) {
+      if (typeof id === 'string' && ITEMS[id]) unlocked.add(id);
+    }
+  }
+  return [...unlocked];
+}
 
 export class SaveSystem {
   constructor(storage) {
@@ -23,33 +36,39 @@ export class SaveSystem {
   }
 
   load() {
-    if (!this.storage) return { ...DEFAULT_PROGRESS };
+    const fallback = {
+      totalScrap: 0,
+      unlockedItems: normalizeUnlocked(null),
+    };
+    if (!this.storage) return fallback;
 
     try {
       const raw = this.storage.getItem(STORAGE_KEY);
-      if (!raw) return { ...DEFAULT_PROGRESS };
+      if (!raw) return fallback;
 
       const parsed = JSON.parse(raw);
-      const totalScrap = Number(parsed?.totalScrap);
 
       return {
-        ...DEFAULT_PROGRESS,
-        totalScrap: Number.isFinite(totalScrap) && totalScrap > 0
-          ? Math.floor(totalScrap)
-          : 0,
+        totalScrap: normalizeScrap(parsed?.totalScrap),
+        unlockedItems: normalizeUnlocked(parsed?.unlockedItems),
       };
     } catch (_) {
-      return { ...DEFAULT_PROGRESS };
+      return fallback;
     }
   }
 
-  save(progress) {
+  save(progress = {}) {
     if (!this.storage) return false;
 
     try {
+      const current = this.load();
       const data = {
-        ...DEFAULT_PROGRESS,
-        ...progress,
+        totalScrap: progress.totalScrap !== undefined
+          ? normalizeScrap(progress.totalScrap)
+          : current.totalScrap,
+        unlockedItems: progress.unlockedItems !== undefined
+          ? normalizeUnlocked(progress.unlockedItems)
+          : current.unlockedItems,
       };
       this.storage.setItem(STORAGE_KEY, JSON.stringify(data));
       return true;

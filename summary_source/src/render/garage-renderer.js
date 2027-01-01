@@ -1,5 +1,5 @@
 import { CONFIG } from '../config/config.js';
-import { ITEMS, ITEM_RARITY } from '../config/items.js';
+import { ITEMS, ITEM_RARITY, UNLOCK_COSTS } from '../config/items.js';
 import { SLOT_DEFINITIONS } from '../systems/equipment-system.js';
 import {
   GARAGE_LAYOUT,
@@ -401,22 +401,34 @@ export class GarageRenderer {
       const r = getGarageCatalogRect(i);
       const equipped = !!eq.findSlotWithItem(itemDef.id);
       const selected = g.garageSelectedItem === itemDef.id;
-      this._renderCatalogCell(ctx, itemDef, r, equipped, selected);
+      const unlocked = g.isItemUnlocked(itemDef.id);
+      this._renderCatalogCell(ctx, itemDef, r, equipped, selected, unlocked);
     }
   }
 
-  _renderCatalogCell(ctx, itemDef, r, equipped, selected) {
+  _renderCatalogCell(ctx, itemDef, r, equipped, selected, unlocked = true) {
     const rarity = ITEM_RARITY[itemDef.rarity];
+    const cost = UNLOCK_COSTS[itemDef.id] ?? 0;
     const { x, y, w, h } = r;
 
-    ctx.fillStyle = selected ? 'rgba(30, 38, 52, 0.96)' : 'rgba(12, 16, 24, 0.92)';
+    ctx.fillStyle = !unlocked
+      ? 'rgba(8, 10, 15, 0.96)'
+      : selected
+        ? 'rgba(30, 38, 52, 0.96)'
+        : 'rgba(12, 16, 24, 0.92)';
     ctx.fillRect(x, y, w, h);
 
     // Полоса редкости сверху.
-    ctx.fillStyle = rarity.color;
+    ctx.fillStyle = unlocked ? rarity.color : '#3f4654';
     ctx.fillRect(x + 1, y + 1, w - 2, 2);
 
-    ctx.strokeStyle = equipped ? '#e8b44a' : selected ? '#cfd3dc' : rarity.border;
+    ctx.strokeStyle = equipped
+      ? '#e8b44a'
+      : selected
+        ? '#cfd3dc'
+        : unlocked
+          ? rarity.border
+          : '#2f3542';
     ctx.lineWidth = equipped || selected ? 1.5 : 1;
     ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
 
@@ -424,19 +436,37 @@ export class GarageRenderer {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.font = '5px monospace';
-    ctx.fillStyle = selected || equipped ? '#fff6d0' : '#cfd3dc';
+    ctx.fillStyle = !unlocked
+      ? '#6d7484'
+      : selected || equipped
+        ? '#fff6d0'
+        : '#cfd3dc';
     const lines = this._wrapLines(ctx, itemDef.name, w - 5, 2);
     for (let i = 0; i < lines.length; i++) {
       ctx.fillText(lines[i], x + 3, y + 5 + i * 6);
     }
 
-    // Тип предмета.
-    ctx.font = '5px monospace';
-    ctx.fillStyle = '#6d7484';
-    ctx.fillText(ITEM_TYPE_LABELS[itemDef.type] ?? '', x + 3, y + 19);
+    if (unlocked) {
+      // Тип предмета.
+      ctx.font = '5px monospace';
+      ctx.fillStyle = '#6d7484';
+      ctx.fillText(ITEM_TYPE_LABELS[itemDef.type] ?? '', x + 3, y + 19);
+    } else {
+      // Замок и цена разблокировки.
+      const affordable = this.game.totalScrap >= cost;
+      const costText = String(cost);
+      const color = affordable ? '#e8b44a' : '#b96258';
+
+      ctx.font = 'bold 5px monospace';
+      ctx.textAlign = 'right';
+      ctx.fillStyle = color;
+      ctx.fillText(costText, x + w - 3, y + 19);
+      const tw = ctx.measureText(costText).width;
+      this._drawLockIcon(ctx, x + w - 11 - tw, y + 18, color);
+    }
 
     // Отметка экипированного предмета.
-    if (equipped) {
+    if (equipped && unlocked) {
       ctx.fillStyle = '#e8b44a';
       ctx.fillRect(x + w - 8, y + 4, 6, 6);
       ctx.fillStyle = '#171a20';
@@ -448,6 +478,19 @@ export class GarageRenderer {
 
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
+  }
+
+  _drawLockIcon(ctx, x, y, color) {
+    ctx.fillStyle = color;
+    // Дужка замка.
+    ctx.fillRect(x + 1, y, 4, 1);
+    ctx.fillRect(x, y + 1, 1, 3);
+    ctx.fillRect(x + 5, y + 1, 1, 3);
+    // Корпус.
+    ctx.fillRect(x, y + 3, 6, 4);
+    // Замочная скважина.
+    ctx.fillStyle = '#11161f';
+    ctx.fillRect(x + 2, y + 4, 2, 2);
   }
 
   // === Описание выбранного предмета ===
@@ -475,24 +518,36 @@ export class GarageRenderer {
 
     const rarity = ITEM_RARITY[def.rarity];
     const equipped = !!g.garageEquipment.findSlotWithItem(def.id);
+    const unlocked = g.isItemUnlocked(def.id);
+    const cost = UNLOCK_COSTS[def.id] ?? 0;
 
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.font = 'bold 8px monospace';
-    ctx.fillStyle = '#fff6d0';
+    ctx.fillStyle = unlocked ? '#fff6d0' : '#9aa2b2';
     ctx.fillText(def.name, p.x + 8, p.y + 5);
+
+    let statusText;
+    let statusColor;
+    if (!unlocked) {
+      statusText = `ЗАБЛОКИРОВАНО · ${cost}`;
+      statusColor = '#d99a5b';
+    } else if (equipped) {
+      statusText = '✓ ЭКИПИРОВАНО';
+      statusColor = '#e8b44a';
+    } else {
+      statusText = rarity.label.toUpperCase();
+      statusColor = rarity.color;
+    }
 
     ctx.textAlign = 'right';
     ctx.font = 'bold 6px monospace';
-    ctx.fillStyle = equipped ? '#e8b44a' : rarity.color;
-    ctx.fillText(
-      equipped ? '✓ ЭКИПИРОВАНО' : rarity.label.toUpperCase(),
-      p.x + p.w - 8, p.y + 7
-    );
+    ctx.fillStyle = statusColor;
+    ctx.fillText(statusText, p.x + p.w - 8, p.y + 7);
 
     ctx.textAlign = 'left';
     ctx.font = '6px monospace';
-    ctx.fillStyle = '#b8c0d0';
+    ctx.fillStyle = unlocked ? '#b8c0d0' : '#7c8494';
     this._wrapLines(ctx, def.desc, p.w - 16, 2, (line, i) => {
       ctx.fillText(line, p.x + 8, p.y + 18 + i * 8);
     });
@@ -508,14 +563,18 @@ export class GarageRenderer {
       ctx, GARAGE_LAYOUT.startButton, 'В БОЙ', true, g.menuTime
     );
     this._drawSecondaryButton(
+      ctx, GARAGE_LAYOUT.shopButton, 'МАГАЗИН', false, g.menuTime
+    );
+    this._drawSecondaryButton(
       ctx, GARAGE_LAYOUT.backButton, 'НАЗАД', false, g.menuTime
     );
 
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.font = '7px monospace';
+    ctx.font = '6px monospace';
     ctx.fillStyle = '#7d8494';
-    ctx.fillText('ENTER — в бой · ESC — назад', 12, 249);
+    ctx.fillText('ENTER — в бой', 12, 242);
+    ctx.fillText('M — магазин · ESC — назад', 12, 253);
 
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
