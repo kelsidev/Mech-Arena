@@ -28,6 +28,7 @@ import { ModifierSystem } from '../systems/modifier-system.js';
 import { ItemSystem } from '../systems/item-system.js';
 import { PartsPool } from '../systems/parts-pool.js';
 import { EquipmentSystem, SLOT_DEFINITIONS } from '../systems/equipment-system.js';
+import { SaveSystem } from '../systems/save-system.js';
 
 const SHIELD_REGEN_INTERVAL = 8; // сек между восстановлениями щита
 const MAX_EXPLOSION_CHAIN = 5;   // предохранитель от бесконечной цепной реакции
@@ -92,9 +93,13 @@ export class Game {
     this.minesLeft = CONFIG.mineCount;
     this.mineRechargeTimer = 0;
 
+    // Постоянный прогресс: загружается из localStorage один раз при старте.
+    this.saveSystem = new SaveSystem();
+    const progress = this.saveSystem.load();
+
     // Награда за забег (металлолом) и постоянный накопленный металлолом.
     this.scrap = 0;
-    this.totalScrap = 0;
+    this.totalScrap = progress.totalScrap;
 
     // Низкоуровневый спавнер и высокоуровневый менеджер волн.
     this.spawnManager = new SpawnManager();
@@ -1212,7 +1217,7 @@ export class Game {
     const amount = Math.max(0, enemy.reward ?? CONFIG.enemyReward);
     if (amount > 0) {
       this.scrap += amount;
-      this.totalScrap += amount;
+      this._addPermanentScrap(amount);
     }
 
     this._rollItemDrop(enemy);
@@ -1225,6 +1230,12 @@ export class Game {
         damage: this.player.explosiveDamage,
       });
     }
+  }
+
+  _addPermanentScrap(amount) {
+    if (!(amount > 0)) return;
+    this.totalScrap += amount;
+    this.saveSystem.save({ totalScrap: this.totalScrap });
   }
 
   _resolvePlayerEnemyOverlap() {
