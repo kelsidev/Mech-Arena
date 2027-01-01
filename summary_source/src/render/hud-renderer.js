@@ -28,14 +28,11 @@ export class HudRenderer {
     this._renderInventory(ctx);
     this._renderMines(ctx);
     this._renderJoystick(ctx);
-    if (this.game.waveManager?.isComplete) {
-      this._renderVictoryOverlay(ctx);
-    } else if (this.game.pendingChoice) {
+    if (this.game.pendingChoice) {
       this._renderChoiceUI(ctx);
     } else {
       this._renderWaveBanner(ctx);
     }
-    if (this.game.player.isDead) this._renderDeathOverlay(ctx);
   }
 
   _renderHUD(ctx) {
@@ -726,7 +723,6 @@ export class HudRenderer {
 
   _renderJoystick(ctx) {
     const g = this.game;
-    if (g.waveManager?.isComplete) return;
     if (g.pendingChoice) return;
     const moveJoy = g.input.getJoystick();
     if (moveJoy) this._drawJoystick(ctx, moveJoy, 'rgba(232, 180, 74, 0.6)', '#e8b44a');
@@ -750,98 +746,5 @@ export class HudRenderer {
     ctx.strokeStyle = strokeColor;
     ctx.lineWidth = 2;
     ctx.stroke();
-  }
-
-  _renderVictoryOverlay(ctx) {
-    const g = this.game;
-    const cx = CONFIG.baseWidth / 2;
-    const cy = CONFIG.baseHeight / 2;
-
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
-    ctx.fillRect(0, 0, CONFIG.baseWidth, CONFIG.baseHeight);
-
-    const w = 280;
-    const h = 150;
-    const x = cx - w / 2;
-    const y = cy - h / 2;
-
-    ctx.fillStyle = 'rgba(15, 20, 15, 0.92)';
-    ctx.fillRect(x, y, w, h);
-
-    ctx.strokeStyle = '#4ec36b';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#4ec36b';
-    ctx.font = 'bold 22px monospace';
-    ctx.fillText('ПОБЕДА', cx, y + 28);
-
-    ctx.fillStyle = '#cfd3dc';
-    ctx.font = '9px monospace';
-    ctx.fillText('Все волны пройдены!', cx, y + 48);
-
-    const stats = [
-      ['Время забега', `${g.runTime.toFixed(1)} с`],
-      ['Уничтожено врагов', String(g.kills)],
-      ['Металлолом', String(g.scrap)],
-    ];
-    ctx.font = '9px monospace';
-    let sy = y + 70;
-    for (const [label, value] of stats) {
-      ctx.textAlign = 'left';
-      ctx.fillStyle = '#8a90a0';
-      ctx.fillText(label, x + 24, sy);
-      ctx.textAlign = 'right';
-      ctx.fillStyle = '#fff6d0';
-      ctx.fillText(value, x + w - 24, sy);
-      sy += 14;
-    }
-
-    const btnW = 200;
-    const btnH = 24;
-    const btnX = cx - btnW / 2;
-    const btnY = y + h - 40;
-    const ready = g.victoryTimer >= CONFIG.victoryRestartDelay;
-
-    ctx.fillStyle = ready ? 'rgba(78, 195, 107, 0.20)' : 'rgba(255, 255, 255, 0.06)';
-    ctx.fillRect(btnX, btnY, btnW, btnH);
-
-    ctx.strokeStyle = ready ? '#4ec36b' : '#3d4653';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(btnX + 0.5, btnY + 0.5, btnW - 1, btnH - 1);
-
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = 'bold 9px monospace';
-    ctx.fillStyle = ready ? '#4ec36b' : '#5a5f6a';
-    ctx.fillText('НОВЫЙ ЗАБЕГ', cx, btnY + btnH / 2);
-
-    ctx.font = '7px monospace';
-    ctx.fillStyle = '#8a90a0';
-    ctx.fillText('ENTER / SPACE / КЛИК', cx, btnY + btnH + 12);
-
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-  }
-
-  _renderDeathOverlay(ctx) {
-    const g = this.game;
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-    ctx.fillRect(0, 0, CONFIG.baseWidth, CONFIG.baseHeight);
-
-    ctx.fillStyle = '#d24a4a';
-    ctx.font = 'bold 24px monospace';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('РОБОТ УНИЧТОЖЕН', CONFIG.baseWidth / 2, CONFIG.baseHeight / 2 - 10);
-
-    const left = Math.max(0, CONFIG.respawnDelay - g.deathTimer);
-    ctx.fillStyle = '#cfd3dc';
-    ctx.font = '10px monospace';
-    ctx.fillText(`Возврат через ${left.toFixed(1)}с…`, CONFIG.baseWidth / 2, CONFIG.baseHeight / 2 + 14);
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
   }
 }

@@ -17,6 +17,7 @@ import {
   MENU_LAYOUT,
   GARAGE_LAYOUT,
   SHOP_LAYOUT,
+  RESULTS_LAYOUT,
 } from '../utils/ui-layout.js';
 import { Player } from '../entities/player.js';
 import { Weapon } from '../entities/weapon.js';
@@ -28,6 +29,7 @@ import { HudRenderer } from '../render/hud-renderer.js';
 import { MenuRenderer } from '../render/menu-renderer.js';
 import { GarageRenderer } from '../render/garage-renderer.js';
 import { ShopRenderer } from '../render/shop-renderer.js';
+import { ResultsRenderer } from '../render/results-renderer.js';
 import { SpawnManager } from './spawn-manager.js';
 import { WaveManager } from './wave-manager.js';
 import { ModifierSystem } from '../systems/modifier-system.js';
@@ -126,12 +128,11 @@ export class Game {
     this.menu = new MenuRenderer(this);
     this.garage = new GarageRenderer(this);
     this.shop = new ShopRenderer(this);
+    this.results = new ResultsRenderer(this);
 
-    this.deathTimer = 0;
-
-    // Финал забега (победа).
-    this.victoryTimer = 0;
-    this._victoryFireLatch = false;
+    // Результат завершённого забега (победа/поражение).
+    this.runResult = null;
+    this.resultsTimer = 0;
     this.runTime = 0;
     this.kills = 0;
 
@@ -146,6 +147,7 @@ export class Game {
     this._registerMenuButtons();
     this._registerGarageButtons();
     this._registerShopButtons();
+    this._registerResultsButtons();
     this.input.setActiveUIGroup('menu');
 
     this.lastTime = performance.now();
@@ -331,6 +333,82 @@ export class Game {
     if (this.input.wasPressed('Escape') || this.input.wasPressed('Backspace')) {
       this._closeShop();
     }
+  }
+
+  // === Экран результатов забега ===
+
+  _registerResultsButtons() {
+    const garage = RESULTS_LAYOUT.garageButton;
+    this.input.addUIButton(garage.x, garage.y, garage.w, garage.h, () => {
+      if (this.state !== 'results' || this.resultsTimer < CONFIG.resultsInputDelay) return;
+      this._returnToGarageFromResults();
+    }, 'results');
+
+    const retry = RESULTS_LAYOUT.retryButton;
+    this.input.addUIButton(retry.x, retry.y, retry.w, retry.h, () => {
+      if (this.state !== 'results' || this.resultsTimer < CONFIG.resultsInputDelay) return;
+      this.startRun();
+    }, 'results');
+  }
+
+  /**
+   * Завершить забег и открыть экран результатов.
+   * Снимок статистики делается один раз, чтобы цифры не менялись на экране.
+   */
+  _finishRun(outcome) {
+    if (this.state !== 'playing') return;
+
+    // Добираем врагов, убитых в этом же кадре (например, последним выстрелом),
+    // чтобы их засчитали в статистику и постоянный металлолом.
+    this._reapDeadEnemies();
+    this.pendingChoice = null;
+    this._persistProgress();
+
+    const hull = HULLS[this.selectedHullId] ?? HULLS[DEFAULT_HULL_ID];
+    const totalWaves = this.waveManager.totalWaves;
+    this.runResult = {
+      outcome,
+      waveReached: Math.min(this.waveManager.currentWave, totalWaves),
+      totalWaves,
+      kills: this.kills,
+      scrapEarned: this.scrap,
+      totalScrap: this.totalScrap,
+      runTime: this.runTime,
+      hullName: hull.name,
+    };
+    this.resultsTimer = 0;
+    this.state = 'results';
+    this.input.setActiveUIGroup('results');
+  }
+
+  _updateResults(dt) {
+    this.resultsTimer += dt;
+    if (this.resultsTimer < CONFIG.resultsInputDelay) return;
+
+    if (
+      this.input.wasPressed('Enter') ||
+      this.input.wasPressed('Escape') ||
+      this.input.wasPressed('Backspace')
+    ) {
+      this._returnToGarageFromResults();
+      return;
+    }
+
+    if (this.input.wasPressed('KeyR') || this.input.wasPressed('KeyP')) {
+      this.startRun();
+    }
+  }
+
+  _returnToGarageFromResults() {
+    if (this.state !== 'results') return;
+    this.runResult = null;
+    this.resultsTimer = 0;
+    this.state = 'garage';
+    this.menuPanel = 'main';
+    this.garageSelectedItem = null;
+    this.input.setActiveUIGroup('garage');
+    this._refreshGaragePreview();
+    this.sound.playUIClick();
   }
 
   _registerGarageButtons() {
@@ -1119,9 +1197,14 @@ export class Game {
       return;
     }
 
+    if (this.state === 'results') {
+      this._updateResults(dt);
+      this.input.endFrame();
+      return;
+    }
+
     if (this.waveManager.isComplete) {
-      this._updateVictory(dt);
-      this.effects.update(dt);
+      this._finishRun('victory');
       this.input.endFrame();
       return;
     }
@@ -1163,15 +1246,6 @@ export class Game {
     if (this.input.wasPressed('Digit5')) this.switchWeapon('rocketLauncher');
     if (this.input.wasPressed('KeyQ') || this.input.wasPressed('Tab')) {
       this.cycleWeapon();
-    }
-
-    if (this.player.isDead) {
-      this.deathTimer += dt;
-      if (this.deathTimer >= CONFIG.respawnDelay) {
-        this.restartRun();
-      }
-    } else {
-      this.deathTimer = 0;
     }
 
     for (const w of Object.values(this.weapons)) {
@@ -1220,6 +1294,12 @@ export class Game {
 
     this.effects.update(dt);
     this.input.endFrame();
+
+    // Игрок погиб в этом кадре — показываем экран результатов.
+    // Если все волны уже зачищены, победа приоритетнее одновременной гибели.
+    if (this.player.isDead) {
+      this._finishRun(this.waveManager.isComplete ? 'victory' : 'defeat');
+    }
   }
 
   _updateSpawning(dt) {
@@ -1227,27 +1307,6 @@ export class Game {
       dt, this.world, this.player, this.enemies, this.effects
     );
     for (const e of spawned) this.enemies.push(e);
-  }
-
-  _updateVictory(dt) {
-    this.victoryTimer += dt;
-
-    const pointerActive = this.input.isFiring() || !!this.input.getJoystick();
-    if (!pointerActive) this._victoryFireLatch = false;
-
-    if (this.victoryTimer < CONFIG.victoryRestartDelay) return;
-
-    const keyboardRestart =
-      this.input.wasPressed('Enter') ||
-      this.input.wasPressed('Space') ||
-      this.input.wasPressed('KeyP');
-
-    const pointerRestart = pointerActive && !this._victoryFireLatch;
-
-    if (keyboardRestart || pointerRestart) {
-      this._victoryFireLatch = true;
-      this.restartRun();
-    }
   }
 
   // --- Колбэки WaveManager ---
@@ -1263,8 +1322,6 @@ export class Game {
 
   _onAllWavesComplete() {
     console.log('[Wave] Все волны пройдены — победа!');
-    this.victoryTimer = 0;
-    this._victoryFireLatch = this.input.isFiring() || !!this.input.getJoystick();
     this.sound.playVictory();
   }
 
@@ -1383,6 +1440,11 @@ export class Game {
       e.clampToWorld(this.world);
     }
 
+    this._reapDeadEnemies();
+  }
+
+  /** Начислить награды и убрать мёртвых врагов с арены. */
+  _reapDeadEnemies() {
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
       if (e.isDead) {
@@ -1567,13 +1629,12 @@ export class Game {
     this.player.facing8 = 0;
     this.player.aimAngle = null;
 
-    this.deathTimer = 0;
     this.muzzleFlash = 0;
     this.scrap = 0;
     this.runTime = 0;
     this.kills = 0;
-    this.victoryTimer = 0;
-    this._victoryFireLatch = false;
+    this.runResult = null;
+    this.resultsTimer = 0;
 
     for (const w of Object.values(this.weapons)) {
       w.reset();
@@ -1604,6 +1665,11 @@ export class Game {
 
     if (this.state === 'shop') {
       this.shop.render(ctx);
+      return;
+    }
+
+    if (this.state === 'results') {
+      this.results.render(ctx);
       return;
     }
 

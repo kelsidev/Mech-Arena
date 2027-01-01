@@ -231,3 +231,11 @@ export function getShopOfferRect(index) {
     h: cellH,
   };
 }
+
+// Экран результатов забега (победа/поражение). Одна точка правды для
+// рендера (ResultsRenderer) и hit-теста (Game).
+export const RESULTS_LAYOUT = {
+  statsPanel:   { x: 100, y: 92,  w: 280, h: 112 },
+  garageButton: { x: 112, y: 218, w: 122, h: 28  },
+  retryButton:  { x: 246, y: 218, w: 122, h: 28  },
+};
