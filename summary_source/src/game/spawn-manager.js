@@ -13,17 +13,20 @@ import { Enemy } from '../entities/enemy.js';
  * выбирая безопасную точку (не рядом с игроком и не поверх других врагов).
  *
  * Поддерживает типы врагов через spec.scoutCount, spec.rangedCount,
- * spec.bomberCount, spec.heavyCount и spec.bossCount:
- *  - до bossCount   — боссы (boss), появляются первыми в волне;
- *  - до scoutCount  — разведчики (scout);
- *  - до rangedCount — дальнобойные (ranged);
- *  - до bomberCount — подрывники (bomber);
- *  - до heavyCount  — тяжёлые (heavy);
- *  - остальные      — chaser.
+ * spec.sniperCount, spec.chargerCount, spec.bomberCount, spec.heavyCount
+ * и spec.bossCount:
+ *  - до bossCount    — боссы (boss), появляются первыми в волне;
+ *  - до scoutCount   — разведчики (scout);
+ *  - до rangedCount  — дальнобойные (ranged);
+ *  - до sniperCount  — снайперы (sniper);
+ *  - до chargerCount — штурмовики-тараны (charger);
+ *  - до bomberCount  — подрывники (bomber);
+ *  - до heavyCount   — тяжёлые (heavy);
+ *  - остальные       — chaser.
  * Выбор типа — вероятностный, с форсированием квоты к концу волны.
- * Квоты не пересекаются: scoutCount + rangedCount + bomberCount +
- * heavyCount + bossCount <= enemies (это гарантирует getWaveDefinition
- * в waves.js).
+ * Квоты не пересекаются: scoutCount + rangedCount + sniperCount +
+ * chargerCount + bomberCount + heavyCount + bossCount <= enemies
+ * (это гарантирует getWaveDefinition в waves.js).
  *
  * Не мутирует массив enemies — возвращает массив созданных Enemy.
  *
@@ -61,6 +64,8 @@ export class SpawnManager {
     this.enemiesToSpawn = 0;
     this.scoutsToSpawn = 0;  // сколько ещё разведчиков осталось выдать
     this.rangedToSpawn = 0;  // сколько ещё дальнобойных осталось выдать
+    this.snipersToSpawn = 0; // сколько ещё снайперов осталось выдать
+    this.chargersToSpawn = 0; // сколько ещё штурмовиков-таранов осталось выдать
     this.bombersToSpawn = 0; // сколько ещё подрывников осталось выдать
     this.heavyToSpawn = 0;   // сколько ещё тяжёлых осталось выдать
     this.bossToSpawn = 0;    // сколько ещё боссов осталось выдать
@@ -78,6 +83,7 @@ export class SpawnManager {
   /**
    * Задать спеку текущей волны.
    * @param {{enemies:number, scoutCount?:number, rangedCount?:number,
+   *          sniperCount?:number, chargerCount?:number,
    *          bomberCount?:number, heavyCount?:number, bossCount?:number,
    *          hpMult?:number, speedMult?:number,
    *          spawnIntervalMult?:number, contactDamage?:number,
@@ -97,20 +103,33 @@ export class SpawnManager {
       this.totalToSpawn - this.scoutsToSpawn,
       spec.rangedCount ?? 0
     );
-    // bomber-квота не должна превышать остаток слотов после scout и ranged.
-    this.bombersToSpawn = Math.min(
+    // sniper-квота не должна превышать остаток слотов после scout и ranged.
+    this.snipersToSpawn = Math.min(
       this.totalToSpawn - this.scoutsToSpawn - this.rangedToSpawn,
+      spec.sniperCount ?? 0
+    );
+    // charger-квота не должна превышать остаток слотов после предыдущих типов.
+    this.chargersToSpawn = Math.min(
+      this.totalToSpawn - this.scoutsToSpawn - this.rangedToSpawn - this.snipersToSpawn,
+      spec.chargerCount ?? 0
+    );
+    // bomber-квота не должна превышать остаток слотов после предыдущих типов.
+    this.bombersToSpawn = Math.min(
+      this.totalToSpawn - this.scoutsToSpawn - this.rangedToSpawn -
+        this.snipersToSpawn - this.chargersToSpawn,
       spec.bomberCount ?? 0
     );
-    // heavy-квота не должна превышать остаток слотов после scout, ranged и bomber.
+    // heavy-квота не должна превышать остаток слотов после предыдущих типов.
     this.heavyToSpawn = Math.min(
-      this.totalToSpawn - this.scoutsToSpawn - this.rangedToSpawn - this.bombersToSpawn,
+      this.totalToSpawn - this.scoutsToSpawn - this.rangedToSpawn -
+        this.snipersToSpawn - this.chargersToSpawn - this.bombersToSpawn,
       spec.heavyCount ?? 0
     );
     // boss-квота не должна превышать остаток слотов после остальных типов.
     this.bossToSpawn = Math.min(
       this.totalToSpawn - this.scoutsToSpawn - this.rangedToSpawn -
-        this.bombersToSpawn - this.heavyToSpawn,
+        this.snipersToSpawn - this.chargersToSpawn - this.bombersToSpawn -
+        this.heavyToSpawn,
       spec.bossCount ?? 0
     );
 
@@ -167,6 +186,8 @@ export class SpawnManager {
     const type = this._pickEnemyType();
     if (type === 'scout') this.scoutsToSpawn--;
     else if (type === 'ranged') this.rangedToSpawn--;
+    else if (type === 'sniper') this.snipersToSpawn--;
+    else if (type === 'charger') this.chargersToSpawn--;
     else if (type === 'bomber') this.bombersToSpawn--;
     else if (type === 'heavy') this.heavyToSpawn--;
     else if (type === 'boss') this.bossToSpawn--;
@@ -185,7 +206,7 @@ export class SpawnManager {
 
   /**
    * Выбор типа врага для очередного спавна
-   * (6 типов: boss / scout / ranged / bomber / heavy / chaser).
+   * (8 типов: boss / scout / ranged / sniper / charger / bomber / heavy / chaser).
    *
    * Логика:
    *  - есть невыданный босс → boss (босс появляется первым);
@@ -194,14 +215,17 @@ export class SpawnManager {
    *    (иначе квоты не будут выполнены к концу волны);
    *  - иначе — вероятностный выбор пропорционально квоте/remaining.
    *
-   * Инвариант: scoutsToSpawn + rangedToSpawn + bombersToSpawn + heavyToSpawn
-   * + bossToSpawn <= enemiesToSpawn. Он поддерживается корректным декрементом
-   * и начальной установкой квот.
+   * Инвариант: scoutsToSpawn + rangedToSpawn + snipersToSpawn +
+   * chargersToSpawn + bombersToSpawn + heavyToSpawn + bossToSpawn <=
+   * enemiesToSpawn. Он поддерживается корректным декрементом и начальной
+   * установкой квот.
    */
   _pickEnemyType() {
     const remaining = this.enemiesToSpawn;
     const scoutLeft = this.scoutsToSpawn;
     const rangedLeft = this.rangedToSpawn;
+    const sniperLeft = this.snipersToSpawn;
+    const chargerLeft = this.chargersToSpawn;
     const bomberLeft = this.bombersToSpawn;
     const heavyLeft = this.heavyToSpawn;
     const bossLeft = this.bossToSpawn;
@@ -209,27 +233,41 @@ export class SpawnManager {
     // Босс — первым в своей волне (драматичное появление и сразу угроза).
     if (bossLeft > 0) return 'boss';
 
-    const quotaLeft = scoutLeft + rangedLeft + bomberLeft + heavyLeft;
+    const quotaLeft = scoutLeft + rangedLeft + sniperLeft + chargerLeft +
+      bomberLeft + heavyLeft;
 
     if (quotaLeft <= 0) return 'chaser';
 
     // Все оставшиеся слоты — квотные: форсируем выбор из квоты
     // пропорционально оставшимся долям.
     if (remaining <= quotaLeft) {
-      const r = Math.random() * quotaLeft;
+      let r = Math.random() * quotaLeft;
       if (r < scoutLeft) return 'scout';
-      if (r < scoutLeft + rangedLeft) return 'ranged';
-      if (r < scoutLeft + rangedLeft + bomberLeft) return 'bomber';
+      r -= scoutLeft;
+      if (r < rangedLeft) return 'ranged';
+      r -= rangedLeft;
+      if (r < sniperLeft) return 'sniper';
+      r -= sniperLeft;
+      if (r < chargerLeft) return 'charger';
+      r -= chargerLeft;
+      if (r < bomberLeft) return 'bomber';
       return 'heavy';
     }
 
     // Вероятностный выбор пропорционально квоте.
     // r >= quotaLeft → chaser (доля remaining - quotaLeft).
-    const r = Math.random() * remaining;
+    let r = Math.random() * remaining;
     if (r < scoutLeft) return 'scout';
-    if (r < scoutLeft + rangedLeft) return 'ranged';
-    if (r < scoutLeft + rangedLeft + bomberLeft) return 'bomber';
-    if (r < quotaLeft) return 'heavy';
+    r -= scoutLeft;
+    if (r < rangedLeft) return 'ranged';
+    r -= rangedLeft;
+    if (r < sniperLeft) return 'sniper';
+    r -= sniperLeft;
+    if (r < chargerLeft) return 'charger';
+    r -= chargerLeft;
+    if (r < bomberLeft) return 'bomber';
+    r -= bomberLeft;
+    if (r < heavyLeft) return 'heavy';
     return 'chaser';
   }
 

@@ -8,7 +8,8 @@ export class Enemy {
    * @param {number} y
    * @param {{maxHp?: number, speed?: number, contactDamage?: number,
    *          attackCooldownDuration?: number, reward?: number,
-   *          type?: 'chaser' | 'scout' | 'ranged' | 'heavy' | 'bomber' | 'boss'}} [opts]
+   *          type?: 'chaser' | 'scout' | 'ranged' | 'heavy' | 'bomber' |
+   *                 'charger' | 'sniper' | 'boss'}} [opts]
    */
   constructor(x, y, opts = {}) {
     this.type = opts.type ?? 'chaser';
@@ -28,9 +29,9 @@ export class Enemy {
     this.hitFlash = 0;
 
     // Базовый (волновой) контактный урон до тип-множителя.
-    // Нужен ranged-врагу (урон снаряда), heavy (урон слэма) и bomber
-    // (урон взрыва) — все считают от базы, а не от уже ослабленного
-    // контактного.
+    // Нужен ranged/sniper (урон снаряда), heavy (урон слэма), bomber
+    // (урон взрыва) и charger (урон рывка) — все считают от базы, а не от
+    // уже ослабленного контактного.
     this.baseContactDamage = opts.contactDamage ?? 10;
     this.contactDamage = Math.round(this.baseContactDamage * typeDef.contactDamageMult);
     this.attackCooldown = 0;
@@ -71,6 +72,18 @@ export class Enemy {
     this._volleyWindup = 0;
     this._bossEnraged = false;
     this._enragePulse = 0;
+
+    // Sniper: таймер прицеливания (>0 — стоит и целится, телеграф-линия).
+    this._aimTimer = 0;
+
+    // Charger: конечный автомат рывка.
+    // 'idle' → подход, 'windup' → замах с телеграфом, 'dash' → рывок,
+    // 'stun' → оглушение после удара в стену.
+    this._chargeState = 'idle';
+    this._chargeTimer = 0;
+    this._chargeDirX = 0;
+    this._chargeDirY = 0;
+    this._chargeHit = false;
   }
 
   get isDead() {
@@ -108,12 +121,12 @@ export class Enemy {
    * @param {{width:number,height:number}} world
    * @param {Player} player
    * @param {EffectsManager} [effects]
-   * @param {Bullet[]} [bullets] — массив снарядов игры (для ranged-стрельбы).
-   *        Передаётся из Game._updateEnemies. Если не передан — ranged
-   *        двигается/стрейфит, но не стреляет (безопасная деградация).
+   * @param {Bullet[]} [bullets] — массив снарядов игры (для ranged/sniper
+   *        стрельбы). Передаётся из Game._updateEnemies. Если не передан —
+   *        ranged/sniper двигается, но не стреляет (безопасная деградация).
    * @param {SoundManager} [sound] — звук (слэм heavy, поджиг и взрыв
-   *        фитиля bomber). Опционален: если не передан — атаки работают
-   *        без звука.
+   *        фитиля bomber, рывок charger, выстрел sniper). Опционален: если
+   *        не передан — атаки работают без звука.
    */
   update(dt, world, player, effects, bullets, sound) {
     if (this.hitFlash > 0) {
@@ -131,11 +144,14 @@ export class Enemy {
 
     this.moving = false;
 
-    // Фаза колебаний: у scout быстрее (змейка), у ranged медленнее (стрейф).
+    // Фаза колебаний: у scout быстрее (змейка), у ranged и sniper медленнее
+    // (стрейф).
     if (this.type === 'scout') {
       this.weavePhase += dt * 6;
     } else if (this.type === 'ranged') {
       this.weavePhase += dt * 2.5;
+    } else if (this.type === 'sniper') {
+      this.weavePhase += dt * 1.8;
     }
 
     if (player && !player.isDead) {
@@ -151,6 +167,10 @@ export class Enemy {
 
         if (this.type === 'ranged') {
           this._updateRangedBehavior(dt, player, dist, dx, dy, contactDist, effects, bullets);
+        } else if (this.type === 'sniper') {
+          this._updateSniperBehavior(dt, player, dist, dx, dy, contactDist, effects, bullets, sound);
+        } else if (this.type === 'charger') {
+          this._updateChargerBehavior(dt, world, player, dist, dx, dy, contactDist, effects, sound);
         } else if (this.type === 'heavy') {
           this._updateHeavyBehavior(dt, player, dist, dx, dy, contactDist, effects, sound);
         } else if (this.type === 'bomber') {
@@ -278,6 +298,227 @@ export class Enemy {
       }
       this.attackCooldown = this.attackCooldownDuration;
     }
+  }
+
+  /**
+   * Поведение снайпера (sniper): держит дальнюю дистанцию и стреляет
+   * редким, но мощным точным снарядом с телеграфом-линией прицеливания.
+   *
+   * Цикл:
+   *  1. Держит preferredDistance / отступает при dist < retreatDistance /
+   *     медленно стрейфит в коридоре (как ranged, но дальше и медленнее).
+   *  2. attackCooldown готов и игрок в [minShootDistance, maxShootDistance] —
+   *     останавливается на aimTime (в render рисуется линия прицеливания,
+   *     направление на игрока обновляется в update, пока идёт прицеливание).
+   *  3. По завершении прицеливания выпускает один быстрый снаряд по
+   *     текущему направлению; attackCooldown = attackCooldownDuration.
+   *  4. Вплотную — слабая контактная атака (общий кулдаун с выстрелом).
+   *
+   * Контр-игра: снайпер медленный и хрупкий; сближение заставляет его
+   * отступать, а во время прицеливания он стоит на месте.
+   */
+  _updateSniperBehavior(dt, player, dist, dx, dy, contactDist, effects, bullets, sound) {
+    const typeDef = ENEMY_TYPES.sniper;
+
+    // Прицеливание: стоит на месте, таймер тикает. По завершении — выстрел.
+    if (this._aimTimer > 0) {
+      this._aimTimer = Math.max(0, this._aimTimer - dt);
+      if (this._aimTimer <= 0) {
+        this._fireSniperShot(bullets, typeDef, sound);
+        this.attackCooldown = this.attackCooldownDuration;
+      }
+      return; // не двигаемся во время прицеливания
+    }
+
+    // --- Движение ---
+    if (dist > typeDef.preferredDistance) {
+      const step = Math.min(this.speed * dt, dist - typeDef.preferredDistance);
+      this.x += (dx / dist) * step;
+      this.y += (dy / dist) * step;
+      this.moving = true;
+    } else if (dist < typeDef.retreatDistance) {
+      const step = Math.min(this.speed * dt, typeDef.retreatDistance - dist);
+      this.x -= (dx / dist) * step;
+      this.y -= (dy / dist) * step;
+      this.moving = true;
+    } else {
+      const perpX = -dy / dist;
+      const perpY =  dx / dist;
+      const strafe = Math.sin(this.weavePhase) * 0.35;
+      const step = this.speed * dt * strafe;
+      this.x += perpX * step;
+      this.y += perpY * step;
+      this.moving = true;
+    }
+
+    // --- Прицеливание (запуск) ---
+    if (this.attackCooldown <= 0 &&
+        bullets &&
+        dist >= typeDef.minShootDistance &&
+        dist <= typeDef.maxShootDistance) {
+      this._aimTimer = typeDef.aimTime;
+      if (sound && typeof sound.playFuse === 'function') {
+        sound.playFuse();
+      }
+      return;
+    }
+
+    // --- Контактная атака (слабая) ---
+    if (dist <= contactDist && this.attackCooldown <= 0) {
+      const dealt = player.takeDamage(this.contactDamage);
+      if (dealt && effects) {
+        effects.spawnPlayerHit(player.x, player.y, this.angle + Math.PI);
+      }
+      this.attackCooldown = this.attackCooldownDuration;
+    }
+  }
+
+  /** Выпустить точный снаряд снайпера по текущему углу на игрока. */
+  _fireSniperShot(bullets, typeDef, sound) {
+    if (!bullets) return;
+
+    const a = this.angle;
+    const dmg = Math.max(1, Math.round(this.baseContactDamage * typeDef.projectileDamageMult));
+    const spawnOffset = this.size / 2 + 2;
+    const bx = this.x + Math.cos(a) * spawnOffset;
+    const by = this.y + Math.sin(a) * spawnOffset;
+
+    bullets.push(new Bullet(
+      bx, by,
+      Math.cos(a) * typeDef.projectileSpeed,
+      Math.sin(a) * typeDef.projectileSpeed,
+      dmg, 'enemy',
+      typeDef.projectileLife, typeDef.projectileSize, typeDef.projectileColor
+    ));
+
+    if (sound && typeof sound.playSniperShot === 'function') {
+      sound.playSniperShot();
+    }
+  }
+
+  /**
+   * Поведение штурмовика-тарана (charger): сближение + телеграфируемый
+   * рывок по прямой с оглушением после удара в стену.
+   *
+   * Цикл:
+   *  1. 'idle' — идёт к игроку; при готовом кулдауне и dist <= chargeRange
+   *     останавливается на chargeWindup (телеграф — пунктирная линия).
+   *  2. 'windup' — стоит, цель отслеживается (angle обновляется в update).
+   *     По завершении фиксирует направление рывка.
+   *  3. 'dash' — летит по прямой chargeSpeed × chargeDuration; один раз
+   *     наносит chargeDamageMult при попадании (тогда рывок прерывается).
+   *     При выходе за стену — оглушение 'stun' на chargeStunTime.
+   *  4. 'stun' — стоит, уязвим для игрока; затем снова 'idle' с кулдауном.
+   */
+  _updateChargerBehavior(dt, world, player, dist, dx, dy, contactDist, effects, sound) {
+    const typeDef = ENEMY_TYPES.charger;
+
+    // Оглушение после удара в стену: стоит, тикает таймер.
+    if (this._chargeState === 'stun') {
+      this._chargeTimer = Math.max(0, this._chargeTimer - dt);
+      if (this._chargeTimer <= 0) this._chargeState = 'idle';
+      return;
+    }
+
+    // Замах: стоит на месте, по завершении фиксирует направление рывка.
+    if (this._chargeState === 'windup') {
+      this._chargeTimer = Math.max(0, this._chargeTimer - dt);
+      if (this._chargeTimer <= 0) {
+        this._chargeDirX = Math.cos(this.angle);
+        this._chargeDirY = Math.sin(this.angle);
+        this._chargeTimer = typeDef.chargeDuration;
+        this._chargeState = 'dash';
+        this._chargeHit = false;
+        if (sound && typeof sound.playDash === 'function') {
+          sound.playDash();
+        }
+      }
+      return; // не двигаемся во время замаха
+    }
+
+    // Рывок по прямой.
+    if (this._chargeState === 'dash') {
+      this.angle = Math.atan2(this._chargeDirY, this._chargeDirX);
+      this.facing8 = angle8(this.angle);
+
+      this.x += this._chargeDirX * typeDef.chargeSpeed * dt;
+      this.y += this._chargeDirY * typeDef.chargeSpeed * dt;
+      this.moving = true;
+      this._chargeTimer -= dt;
+
+      // Попадание по игроку — не более одного раза за рывок.
+      if (!this._chargeHit && player && !player.isDead) {
+        const pd = Math.hypot(player.x - this.x, player.y - this.y);
+        if (pd <= contactDist + typeDef.chargeHitRadius) {
+          this._chargeHit = true;
+          const dmg = Math.max(1, Math.round(
+            this.baseContactDamage * typeDef.chargeDamageMult
+          ));
+          const dealt = player.takeDamage(dmg);
+          if (dealt && effects) {
+            effects.spawnPlayerHit(
+              player.x, player.y,
+              Math.atan2(this._chargeDirY, this._chargeDirX) + Math.PI
+            );
+          }
+          this._endCharge();
+          return;
+        }
+      }
+
+      // Удар в стену: прижимаем к границе и оглушаем.
+      const half = this.size / 2;
+      const minX = CONFIG.wallThickness + half;
+      const maxX = world.width  - CONFIG.wallThickness - half;
+      const minY = CONFIG.wallThickness + half;
+      const maxY = world.height - CONFIG.wallThickness - half;
+      if (this.x < minX || this.x > maxX || this.y < minY || this.y > maxY) {
+        const hx = clamp(this.x, minX, maxX);
+        const hy = clamp(this.y, minY, maxY);
+        this.x = hx;
+        this.y = hy;
+        if (effects && typeof effects.spawnHitSpark === 'function') {
+          effects.spawnHitSpark(hx, hy, Math.atan2(-this._chargeDirY, -this._chargeDirX));
+        }
+        if (sound && typeof sound.playHit === 'function') {
+          sound.playHit();
+        }
+        this._chargeState = 'stun';
+        this._chargeTimer = typeDef.chargeStunTime;
+        this.attackCooldown = this.attackCooldownDuration;
+        return;
+      }
+
+      if (this._chargeTimer <= 0) {
+        this._endCharge();
+      }
+      return;
+    }
+
+    // 'idle': запуск рывка или обычное сближение.
+    if (this.attackCooldown <= 0 && dist <= typeDef.chargeRange) {
+      this._chargeState = 'windup';
+      this._chargeTimer = typeDef.chargeWindup;
+      if (sound && typeof sound.playFuse === 'function') {
+        sound.playFuse();
+      }
+      return;
+    }
+
+    if (dist > contactDist) {
+      const step = Math.min(this.speed * dt, dist - contactDist);
+      this.x += (dx / dist) * step;
+      this.y += (dy / dist) * step;
+      this.moving = true;
+    }
+  }
+
+  /** Завершить рывок: вернуться в 'idle' и запустить кулдаун. */
+  _endCharge() {
+    this._chargeState = 'idle';
+    this._chargeTimer = 0;
+    this._chargeHit = false;
+    this.attackCooldown = this.attackCooldownDuration;
   }
 
   /**
@@ -684,6 +925,71 @@ export class Enemy {
       ctx.stroke();
     }
 
+    // Sniper: телеграф прицеливания — пунктирная линия в направлении
+    // выстрела и яркая точка заряда у ствола. Длина линии = дистанция
+    // полёта снаряда (projectileSpeed × projectileLife).
+    if (this.type === 'sniper' && this._aimTimer > 0) {
+      const total = typeDef.aimTime;
+      const t = 1 - this._aimTimer / total; // 0 → 1
+      const len = typeDef.projectileSpeed * typeDef.projectileLife;
+      const cos = Math.cos(this.angle);
+      const sin = Math.sin(this.angle);
+      const sx = Math.round(x + cos * (half + 2));
+      const sy = Math.round(baseY + sin * (half + 2));
+      const ex = Math.round(x + cos * len);
+      const ey = Math.round(baseY + sin * len);
+
+      ctx.save();
+      ctx.globalAlpha = 0.25 + 0.55 * t;
+      ctx.strokeStyle = typeDef.projectileColor;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.globalAlpha = 0.45 + 0.55 * t;
+      ctx.fillStyle = '#eaffc0';
+      ctx.fillRect(sx - 1, sy - 1, 2, 2);
+      ctx.restore();
+    }
+
+    // Charger: пунктирная линия рывка на замахе и шлейф во время рывка.
+    if (this.type === 'charger') {
+      if (this._chargeState === 'windup') {
+        const total = typeDef.chargeWindup;
+        const t = 1 - this._chargeTimer / total; // 0 → 1
+        const len = typeDef.chargeSpeed * typeDef.chargeDuration;
+        const ex = x + Math.cos(this.angle) * len;
+        const ey = baseY + Math.sin(this.angle) * len;
+
+        ctx.save();
+        ctx.strokeStyle = `rgba(100, 170, 255, ${0.25 + 0.55 * t})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(x, baseY);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.fillStyle = `rgba(184, 220, 255, ${0.4 + 0.5 * t})`;
+        ctx.fillRect(Math.round(ex) - 2, Math.round(ey) - 2, 4, 4);
+      } else if (this._chargeState === 'dash') {
+        ctx.save();
+        ctx.globalAlpha = 0.35;
+        ctx.fillStyle = accentColor;
+        for (let i = 1; i <= 3; i++) {
+          const px = Math.round(x - this._chargeDirX * (half + i * 5));
+          const py = Math.round(baseY - this._chargeDirY * (half + i * 5));
+          ctx.fillRect(px - 2, py - 2, 4, 4);
+        }
+        ctx.restore();
+      }
+    }
+
     ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
     ctx.fillRect(x - half + 2, baseY - half + 2, this.size, this.size);
 
@@ -727,6 +1033,29 @@ export class Enemy {
       ctx.fillRect(x - half + 1, y - half + 1, 2, 2);
     }
 
+    // Charger: верхняя и нижняя бронеполосы — отличают силуэт тарана
+    // от угловых плит heavy и поперечной полосы bomber.
+    if (this.type === 'charger') {
+      ctx.fillStyle = flashed ? '#ffffff' : accentColor;
+      const sh = Math.max(2, Math.round(this.size * 0.14));
+      ctx.fillRect(x - half + 1, y - half + 1, this.size - 2, sh);
+      ctx.fillRect(x - half + 1, y + half - 1 - sh, this.size - 2, sh);
+
+      // Оглушение: «звёздочки» вокруг корпуса — сигнал окна для урона.
+      if (this._chargeState === 'stun') {
+        ctx.save();
+        ctx.globalAlpha = 0.85;
+        ctx.fillStyle = '#ffe066';
+        for (let i = 0; i < 3; i++) {
+          const a = this._blinkPhase * 7 + (Math.PI * 2 * i) / 3;
+          const sx = Math.round(x + Math.cos(a) * (half + 3));
+          const sy = Math.round(baseY + Math.sin(a) * (half + 3));
+          ctx.fillRect(sx - 1, sy - 1, 2, 2);
+        }
+        ctx.restore();
+      }
+    }
+
     // Boss: угловые бронеплиты + центральное ядро-реактор. В ярости
     // корпус меняет цвет, а ядро пульсирует.
     if (isBoss) {
@@ -765,6 +1094,18 @@ export class Enemy {
 
       ctx.fillStyle = typeDef.eyeColor;
       ctx.fillRect(bx - 2, by - 2, 4, 4);
+    } else if (this.type === 'sniper') {
+      // Длинный ствол, выступающий за корпус в направлении взгляда.
+      const len = Math.hypot(c.x, c.y) || 1;
+      const nx = c.x / len;
+      const ny = c.y / len;
+      const bx = Math.round(x + nx * (half + 3));
+      const by = Math.round(y + ny * (half + 3));
+      ctx.fillStyle = flashed ? '#ffffff' : accentColor;
+      ctx.fillRect(bx - 2, by - 2, 4, 4);
+
+      ctx.fillStyle = typeDef.eyeColor;
+      ctx.fillRect(bx - 1, by - 1, 2, 2);
     } else {
       ctx.fillStyle = accentColor;
       ctx.fillRect(x + c.x - 2, y + c.y - 2, 4, 4);

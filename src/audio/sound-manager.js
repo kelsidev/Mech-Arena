@@ -137,6 +137,30 @@ export class SoundManager {
     this._playNoise(t, 0.12, 0.12, 'highpass', 2500, 4000);
   }
 
+  /** Рывок штурмовика-тарана: короткий низкий «вжух». */
+  playDash() {
+    if (!this.enabled) return;
+    this.init();
+    if (!this.ctx) return;
+    this._resume();
+    const t = this.ctx.currentTime;
+
+    this._playNoise(t, 0.16, 0.30, 'bandpass', 900, 220, 1.1);
+    this._playTone(t, 'sawtooth', 160, 70, 0.15, 0.18);
+  }
+
+  /** Выстрел снайпера: резкий высокочастотный щелчок. */
+  playSniperShot() {
+    if (!this.enabled) return;
+    this.init();
+    if (!this.ctx) return;
+    this._resume();
+    const t = this.ctx.currentTime;
+
+    this._playTone(t, 'sawtooth', 1900, 240, 0.14, 0.30);
+    this._playNoise(t, 0.10, 0.32, 'highpass', 2600, 900);
+  }
+
   playExplosion() {
     if (!this.enabled) return;
     this.init();

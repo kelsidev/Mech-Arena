@@ -8,6 +8,8 @@
 //   enemies               — общее количество врагов в волне
 //   scoutCount            — сколько из них — разведчики (scout)
 //   rangedCount           — сколько из них — дальнобойные (ranged)
+//   sniperCount           — сколько из них — снайперы (sniper)
+//   chargerCount          — сколько из них — штурмовики-тараны (charger)
 //   bomberCount           — сколько из них — подрывники (bomber)
 //   heavyCount            — сколько из них — тяжёлые (heavy)
 //   bossCount             — сколько из них — боссы (boss); босс добавляется
@@ -38,25 +40,34 @@ export const WAVE_SCALING = {
 
   // Доля разведчиков (scout) среди врагов волны.
   // base=0 → на 1-й волне только chaser'ы (обучение базе).
-  // growth=0.06 за волну, cap=0.5 — к 10-й волне до половины состава.
-  scout: { base: 0, growth: 0.06, cap: 0.5 },
+  // growth=0.05 за волну, cap=0.31 — с учётом возросшего числа типов
+  // разведчики занимают до трети состава.
+  scout: { base: 0, growth: 0.05, cap: 0.31 },
 
-  // Доля дальнобойных (ranged). Появляются позже scout (base=0, growth=0.04):
-  // примерно с 4-й волны при enemies=6. Cap=0.35 — не более трети состава.
-  ranged: { base: 0, growth: 0.04, cap: 0.35 },
+  // Доля дальнобойных (ranged). Появляются позже scout (base=0, growth=0.035):
+  // примерно с 4-й волны. Cap=0.26 — не более четверти состава.
+  ranged: { base: 0, growth: 0.035, cap: 0.26 },
 
-  // Доля подрывников (bomber). Появляются после ranged (base=0, growth=0.02):
-  // с 5-й волны (7 врагов × 0.08 = 0.56 → 1). Cap=0.12 — обычно один
-  // подрывник за волну. Квота резервируется до heavy: иначе heavy (cap 0.2)
-  // вытесняет подрывников из волн 9–10, где scout + ranged уже не оставляют
-  // свободных слотов.
-  bomber: { base: 0, growth: 0.02, cap: 0.12 },
+  // Доля снайперов (sniper). Появляются после ranged (base=0, growth=0.015):
+  // с 6-й волны (8 врагов × 0.075 = 0.6 → 1). Cap=0.10 — обычно один
+  // снайпер за волну. Резервируются до charger/bomber/heavy, чтобы не
+  // вытесняться из поздних волн.
+  sniper: { base: 0, growth: 0.015, cap: 0.10 },
 
-  // Доля тяжёлых (heavy). Появляются позже ranged (base=0, growth=0.03):
-  // примерно с 4-й волны (при enemies=6: round(6*0.09)=1). Cap=0.2 —
-  // не более пятой части состава. Heavy — «давление на пространство»,
-  // поэтому их мало, но они заметны.
-  heavy: { base: 0, growth: 0.03, cap: 0.2 },
+  // Доля штурмовиков-таранов (charger). Появляются с 5-й волны
+  // (base=0, growth=0.025: 7 врагов × 0.10 = 0.7 → 1). Cap=0.12 —
+  // один рывок за волну, чтобы не перегружать арену телеграфами.
+  charger: { base: 0, growth: 0.025, cap: 0.12 },
+
+  // Доля подрывников (bomber). Появляются с 5-й волны (base=0, growth=0.02):
+  // 7 врагов × 0.08 = 0.56 → 1. Cap=0.10 — обычно один подрывник за волну.
+  // Квота резервируется до heavy: иначе heavy вытесняет подрывников из
+  // поздних волн, где остальные типы уже не оставляют свободных слотов.
+  bomber: { base: 0, growth: 0.02, cap: 0.10 },
+
+  // Доля тяжёлых (heavy). Появляются с 5-й волны (base=0, growth=0.025).
+  // Cap=0.12 — обычно один тяжёлый за волну, заметная угроза, но не толпа.
+  heavy: { base: 0, growth: 0.025, cap: 0.12 },
 
   boss: {
     every: 5,          // каждая N-я волна — босс (0 = отключить)
@@ -95,21 +106,36 @@ export function getWaveDefinition(waveNum) {
   const rangedRatio = Math.min(s.ranged.cap, +(s.ranged.base + s.ranged.growth * t).toFixed(3));
   const rangedCount = Math.min(enemies - scoutCount, Math.round(enemies * rangedRatio));
 
+  // Доля снайперов → абсолютное количество, но не больше оставшихся слотов
+  // после scout и ranged.
+  const sniperRatio = Math.min(s.sniper.cap, +(s.sniper.base + s.sniper.growth * t).toFixed(3));
+  const sniperCount = Math.min(
+    enemies - scoutCount - rangedCount,
+    Math.round(enemies * sniperRatio)
+  );
+
+  // Доля charger → абсолютное количество, но не больше оставшихся слотов
+  // после scout, ranged и sniper.
+  const chargerRatio = Math.min(s.charger.cap, +(s.charger.base + s.charger.growth * t).toFixed(3));
+  const chargerCount = Math.min(
+    enemies - scoutCount - rangedCount - sniperCount,
+    Math.round(enemies * chargerRatio)
+  );
+
   // Доля bomber → абсолютное количество, но не больше оставшихся слотов
-  // после scout и ranged (scoutCount + rangedCount + bomberCount <= enemies).
+  // после scout, ranged, sniper и charger.
   // Резервируется до heavy, чтобы подрывники не вытеснялись из поздних волн.
   const bomberRatio = Math.min(s.bomber.cap, +(s.bomber.base + s.bomber.growth * t).toFixed(3));
   const bomberCount = Math.min(
-    enemies - scoutCount - rangedCount,
+    enemies - scoutCount - rangedCount - sniperCount - chargerCount,
     Math.round(enemies * bomberRatio)
   );
 
   // Доля heavy → абсолютное количество, но не больше оставшихся слотов
-  // после scout, ranged и bomber
-  // (scoutCount + rangedCount + bomberCount + heavyCount <= enemies).
+  // после scout, ranged, sniper, charger и bomber.
   const heavyRatio = Math.min(s.heavy.cap, +(s.heavy.base + s.heavy.growth * t).toFixed(3));
   const heavyCount = Math.min(
-    enemies - scoutCount - rangedCount - bomberCount,
+    enemies - scoutCount - rangedCount - sniperCount - chargerCount - bomberCount,
     Math.round(enemies * heavyRatio)
   );
 
@@ -122,6 +148,8 @@ export function getWaveDefinition(waveNum) {
     enemies: enemies + bossCount,
     scoutCount,
     rangedCount,
+    sniperCount,
+    chargerCount,
     bomberCount,
     heavyCount,
     bossCount,

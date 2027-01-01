@@ -102,6 +102,17 @@ export const CANNON_OFFSETS = [
 //          зона взрыва и мигающий корпус), так что игрок может выйти из
 //          радиуса или убить подрывника до взрыва (тогда взрыва не будет).
 //          После взрыва погибает сам и награды за убийство не даёт.
+// charger — штурмовик-таран: сближается, затем на дистанции chargeRange
+//          останавливается на chargeWindup (телеграф — пунктирная линия
+//          рывка) и совершает прямой рывок со скоростью chargeSpeed на
+//          chargeDuration. Наносит chargeDamageMult при попадании (один раз
+//          за рывок); при ударе в стену оглушается на chargeStunTime
+//          (окно для наказания). Контактного урона вне рывка нет.
+// sniper — снайпер: держит большую дистанцию (preferredDistance),
+//          отступает при сближении и после паузы останавливается на
+//          прицеливание (aimTime, телеграф — линия прицеливания) и выпускает
+//          один быстрый точный снаряд (projectileSpeed). Хрупкий и медленный;
+//          уязвим при сближении и во время прицеливания.
 export const ENEMY_TYPES = {
   chaser: {
     speedMult: 1.0,
@@ -195,6 +206,61 @@ export const ENEMY_TYPES = {
     fuseTime: 0.9,               // сек — горение фитиля (телеграф)
     blastRadius: 52,             // px — радиус взрыва
     blastDamageMult: 1.6,        // × baseContactDamage (волновой contactDamage)
+  },
+  charger: {
+    // Штурмовик-таран: рывок по прямой с телеграфом и оглушением у стены.
+    speedMult: 1.05,
+    hpMult: 1.15,
+    attackCooldownMult: 3.0,     // пауза между рывками
+    contactDamageMult: 0.6,      // прямой контактный урон не используется
+    sizeMult: 1.5,               // тело 18px — плотнее базового, заметный силуэт
+    damageTakenMult: 1.0,
+
+    bodyColor: '#26344d',
+    bodyColorInner: '#334764',
+    accentColor: '#3f8cff',
+    eyeColor: '#b8dcff',
+
+    // Рывок: срабатывает, когда игрок в chargeRange и кулдаун готов.
+    // На chargeWindup штурмовик стоит и целится (пунктирная линия),
+    // затем летит chargeDuration со скоростью chargeSpeed (за это время
+    // проходит ~99px). Игрок (130 px/s) успевает отойти в сторону.
+    // Удар в стену оглушает на chargeStunTime — окно для урона.
+    chargeRange: 120,            // px — дистанция запуска рывка
+    chargeWindup: 0.6,           // сек — телеграф перед рывком
+    chargeSpeed: 330,            // px/s — скорость рывка
+    chargeDuration: 0.3,         // сек — длительность рывка
+    chargeHitRadius: 4,          // px — дополнительный радиус попадания
+    chargeDamageMult: 1.3,       // × baseContactDamage (волновой contactDamage)
+    chargeStunTime: 0.8,         // сек — оглушение после удара в стену
+  },
+  sniper: {
+    // Снайпер: дальний точный выстрел с телеграфом-линией прицеливания.
+    // Хрупкий и медленный; при сближении отступает, но не может убежать
+    // от игрока — его нужно вовремя заметить и добить.
+    speedMult: 0.75,
+    hpMult: 0.7,
+    attackCooldownMult: 4.0,     // долгая пауза между выстрелами
+    contactDamageMult: 0.6,      // слабая контактная атака вплотную
+    sizeMult: 1.0,               // тело 12px, отличается длинным стволом
+    damageTakenMult: 1.0,
+
+    bodyColor: '#263b28',
+    bodyColorInner: '#33513a',
+    accentColor: '#6fd13a',
+    eyeColor: '#dcff8a',
+
+    preferredDistance: 160,      // px — держит такую дистанцию до игрока
+    retreatDistance: 110,        // px — если игрок ближе — отступает
+    minShootDistance: 70,        // px — не стреляет вплотную
+    maxShootDistance: 260,       // px — не стреляет, если игрок слишком далеко
+
+    aimTime: 0.85,               // сек — телеграф прицеливания (стоит на месте)
+    projectileSpeed: 340,        // px/s — быстрый снаряд
+    projectileDamageMult: 1.5,   // × baseContactDamage (волновой contactDamage)
+    projectileSize: 3,
+    projectileLife: 1.0,         // сек — дистанция полёта ~340px
+    projectileColor: '#b4ff5a',
   },
   boss: {
     // Босс: крупный противник с двумя атаками и сменой фазы.
