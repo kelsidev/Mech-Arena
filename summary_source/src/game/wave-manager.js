@@ -33,7 +33,7 @@ export const WAVE_STATE = {
 export class WaveManager {
   /**
    * @param {{
-   *   definitions?: Array<{enemies:number, hpMult?:number, speedMult?:number, isBoss?:boolean, label?:string, pauseAfter?:number}>,
+   *   definitions?: Array<{enemies:number, hpMult?:number, speedMult?:number, bossType?:string, isBoss?:boolean, label?:string, pauseAfter?:number}>,
    *   spawnManager?: SpawnManager,
    *   onWaveStart?: (n:number, def:object)=>void,
    *   onWaveComplete?: (n:number)=>void,

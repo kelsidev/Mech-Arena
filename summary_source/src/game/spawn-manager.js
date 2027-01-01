@@ -14,8 +14,8 @@ import { Enemy } from '../entities/enemy.js';
  *
  * Поддерживает типы врагов через spec.scoutCount, spec.rangedCount,
  * spec.sniperCount, spec.chargerCount, spec.bomberCount, spec.heavyCount
- * и spec.bossCount:
- *  - до bossCount    — боссы (boss), появляются первыми в волне;
+ * и spec.bossCount (тип босса — spec.bossType, по умолчанию 'boss'):
+ *  - до bossCount    — боссы, появляются первыми в волне;
  *  - до scoutCount   — разведчики (scout);
  *  - до rangedCount  — дальнобойные (ranged);
  *  - до sniperCount  — снайперы (sniper);
@@ -85,7 +85,7 @@ export class SpawnManager {
    * @param {{enemies:number, scoutCount?:number, rangedCount?:number,
    *          sniperCount?:number, chargerCount?:number,
    *          bomberCount?:number, heavyCount?:number, bossCount?:number,
-   *          hpMult?:number, speedMult?:number,
+   *          bossType?:string, hpMult?:number, speedMult?:number,
    *          spawnIntervalMult?:number, contactDamage?:number,
    *          attackCooldownDuration?:number, isBoss?:boolean, label?:string}} spec
    * @param {number} [waveNumber=0]
@@ -280,7 +280,13 @@ export class SpawnManager {
     // Тип-множители (speedMult/hpMult/sizeMult/damageTakenMult/...) применяются
     // в Enemy конструкторе поверх уже переданных волновых значений.
     // Здесь передаём только type.
-    const opts = { maxHp, speed, type };
+    // Для боссовой квоты '_pickEnemyType' возвращает общий слот 'boss',
+    // а конкретный тип босса берётся из spec.bossType (например,
+    // 'boss' для 5-й волны или 'bossArtillery' для финальной 10-й).
+    const resolvedType = type === 'boss'
+      ? (spec.bossType ?? 'boss')
+      : type;
+    const opts = { maxHp, speed, type: resolvedType };
     if (spec.contactDamage != null) opts.contactDamage = spec.contactDamage;
     if (spec.attackCooldownDuration != null) {
       opts.attackCooldownDuration = spec.attackCooldownDuration;

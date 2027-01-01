@@ -9,7 +9,7 @@ export class Enemy {
    * @param {{maxHp?: number, speed?: number, contactDamage?: number,
    *          attackCooldownDuration?: number, reward?: number,
    *          type?: 'chaser' | 'scout' | 'ranged' | 'heavy' | 'bomber' |
-   *                 'charger' | 'sniper' | 'boss'}} [opts]
+   *                 'charger' | 'sniper' | 'boss' | 'bossArtillery'}} [opts]
    */
   constructor(x, y, opts = {}) {
     this.type = opts.type ?? 'chaser';
@@ -72,6 +72,11 @@ export class Enemy {
     this._volleyWindup = 0;
     this._bossEnraged = false;
     this._enragePulse = 0;
+
+    // Boss «Гроза»: таймер телеграфа миномётного залпа и активные зоны
+    // поражения (с задержкой перед взрывом).
+    this._barrageWindup = 0;
+    this._artilleryStrikes = [];
 
     // Sniper: таймер прицеливания (>0 — стоит и целится, телеграф-линия).
     this._aimTimer = 0;
@@ -177,6 +182,10 @@ export class Enemy {
           this._updateBomberBehavior(dt, player, dist, dx, dy, contactDist, effects, sound);
         } else if (this.type === 'boss') {
           this._updateBossBehavior(dt, player, dist, dx, dy, contactDist, effects, bullets, sound);
+        } else if (this.type === 'bossArtillery') {
+          this._updateBossArtilleryBehavior(
+            dt, world, player, dist, dx, dy, contactDist, effects, sound
+          );
         } else if (dist > contactDist) {
           let dirX = dx / dist;
           let dirY = dy / dist;
@@ -570,7 +579,7 @@ export class Enemy {
    * чтобы масштабироваться с волной, как и остальные атаки.
    */
   _executeSlam(player, effects, sound, typeDef) {
-    const enrageMult = (this.type === 'boss' && this._bossEnraged)
+    const enrageMult = (typeDef.isBoss && this._bossEnraged)
       ? (typeDef.enrageDamageMult ?? 1)
       : 1;
     const damage = Math.max(1, Math.round(
@@ -666,7 +675,29 @@ export class Enemy {
   }
 
   /**
-   * Поведение босса: две атаки + смена фазы по HP.
+   * Включить вторую фазу босса при падении HP до порога типа.
+   * Общая логика для обоих боссов: импульс, взрыв и звук смены фазы.
+   * @returns {boolean} true, если фаза включилась в этом вызове
+   */
+  _enterBossEnrageIfNeeded(typeDef, effects, sound) {
+    if (this._bossEnraged || this.maxHp <= 0 ||
+        this.hp / this.maxHp > (typeDef.enrageThreshold ?? 0.6)) {
+      return false;
+    }
+
+    this._bossEnraged = true;
+    this._enragePulse = typeDef.enragePulseTime ?? 0.5;
+    if (effects && typeof effects.spawnExplosion === 'function') {
+      effects.spawnExplosion(this.x, this.y, 1.5);
+    }
+    if (sound && typeof sound.playExplosion === 'function') {
+      sound.playExplosion();
+    }
+    return true;
+  }
+
+  /**
+   * Поведение босса «Бастион»: две атаки + смена фазы по HP.
    *
    * Атаки:
    *  - слэм (slamRange): останавливается на slamWindup, затем AoE-урон
@@ -686,17 +717,7 @@ export class Enemy {
     const typeDef = ENEMY_TYPES.boss;
 
     // Переход во вторую фазу.
-    if (!this._bossEnraged && this.maxHp > 0 &&
-        this.hp / this.maxHp <= typeDef.enrageThreshold) {
-      this._bossEnraged = true;
-      this._enragePulse = typeDef.enragePulseTime ?? 0.5;
-      if (effects && typeof effects.spawnExplosion === 'function') {
-        effects.spawnExplosion(this.x, this.y, 1.5);
-      }
-      if (sound && typeof sound.playExplosion === 'function') {
-        sound.playExplosion();
-      }
-    }
+    this._enterBossEnrageIfNeeded(typeDef, effects, sound);
 
     const cooldownMult = this._bossEnraged ? (typeDef.enrageCooldownMult ?? 1) : 1;
     const cooldown = this.attackCooldownDuration * cooldownMult;
@@ -804,6 +825,167 @@ export class Enemy {
     }
   }
 
+  /**
+   * Поведение второго босса «Гроза»: миномётный залп + ближний слэм.
+   *
+   * Атаки:
+   *  - миномётный залп (barrageRange): останавливается на barrageWindup,
+   *    затем создаёт несколько зон поражения вокруг игрока. Зоны
+   *    взрываются по истечении strikeDelay; телеграф — круги на земле.
+   *  - слэм (slamRange): как у «Бастиона», но с собственными радиусом
+   *    и замахом; приоритетнее залпа вблизи.
+   *
+   * Фаза 2 (HP <= enrageThreshold): ускоряется, чаще атакует, наносит
+   * больше урона, увеличивает число зон залпа и сокращает задержку
+   * взрыва. Активные зоны продолжают тикать независимо от действий
+   * босса (замах/кулдаун/движение).
+   */
+  _updateBossArtilleryBehavior(dt, world, player, dist, dx, dy, contactDist, effects, sound) {
+    const typeDef = ENEMY_TYPES.bossArtillery;
+
+    // Уже запущенные миномётные удары тикают в любом состоянии босса.
+    this._updateArtilleryStrikes(dt, player, effects, sound);
+
+    // Переход во вторую фазу.
+    this._enterBossEnrageIfNeeded(typeDef, effects, sound);
+
+    const cooldownMult = this._bossEnraged ? (typeDef.enrageCooldownMult ?? 1) : 1;
+    const cooldown = this.attackCooldownDuration * cooldownMult;
+
+    // Замах слэма.
+    if (this._slamWindup > 0) {
+      this._slamWindup = Math.max(0, this._slamWindup - dt);
+      if (this._slamWindup <= 0) {
+        this._executeSlam(player, effects, sound, typeDef);
+        this.attackCooldown = cooldown;
+      }
+      return;
+    }
+
+    // Зарядка миномётного залпа.
+    if (this._barrageWindup > 0) {
+      this._barrageWindup = Math.max(0, this._barrageWindup - dt);
+      if (this._barrageWindup <= 0) {
+        this._launchArtilleryBarrage(world, player, typeDef);
+        this.attackCooldown = cooldown;
+      }
+      return;
+    }
+
+    // Выбор атаки при готовом кулдауне.
+    if (this.attackCooldown <= 0) {
+      if (dist <= typeDef.slamRange) {
+        this._slamWindup = typeDef.slamWindup;
+        return;
+      }
+      if (dist <= typeDef.barrageRange) {
+        this._barrageWindup = typeDef.barrageWindup;
+        if (sound && typeof sound.playFuse === 'function') {
+          sound.playFuse();
+        }
+        return;
+      }
+    }
+
+    // Сближение (в ярости быстрее).
+    const speed = this.speed *
+      (this._bossEnraged ? (typeDef.enrageSpeedMult ?? 1) : 1);
+    if (dist > contactDist) {
+      const step = Math.min(speed * dt, dist - contactDist);
+      this.x += (dx / dist) * step;
+      this.y += (dy / dist) * step;
+      this.moving = true;
+    }
+  }
+
+  /**
+   * Запустить миномётный залп: создать зоны поражения вокруг текущей
+   * позиции игрока. Первая зона — точно под игроком, остальные — по
+   * кольцу радиуса barrageSpread (равномерно, с медленным вращением
+   * рисунка от _blinkPhase). Зоны ограничены внутренними границами
+   * арены с учётом своего радиуса.
+   */
+  _launchArtilleryBarrage(world, player, typeDef) {
+    if (!player || player.isDead) return;
+
+    const enraged = this._bossEnraged;
+    const count = Math.max(1, enraged
+      ? (typeDef.enrageBarrageCount ?? 5)
+      : (typeDef.barrageCount ?? 3));
+    const damageMult = (typeDef.strikeDamageMult ?? 1) *
+      (enraged ? (typeDef.enrageDamageMult ?? 1) : 1);
+    const damage = Math.max(1, Math.round(this.baseContactDamage * damageMult));
+    const delayBase = (typeDef.strikeDelay ?? 1.25) *
+      (enraged ? (typeDef.enrageStrikeDelayMult ?? 1) : 1);
+    const stagger = typeDef.strikeStagger ?? 0.12;
+    const spread = typeDef.barrageSpread ?? 46;
+    const radius = typeDef.strikeRadius ?? 34;
+    const effectScale = typeDef.strikeEffectScale ?? 1;
+
+    // Держим центры зон внутри арены, чтобы маркер не уходил за стену.
+    const margin = CONFIG.wallThickness + radius;
+    const maxX = world ? Math.max(margin, world.width - margin) : Infinity;
+    const maxY = world ? Math.max(margin, world.height - margin) : Infinity;
+
+    for (let i = 0; i < count; i++) {
+      let sx = player.x;
+      let sy = player.y;
+
+      if (i > 0) {
+        const around = count - 1;
+        const a = (Math.PI * 2 * (i - 1)) / around + this._blinkPhase * 0.4;
+        sx += Math.cos(a) * spread;
+        sy += Math.sin(a) * spread;
+      }
+
+      if (world) {
+        sx = clamp(sx, margin, maxX);
+        sy = clamp(sy, margin, maxY);
+      }
+
+      const delayTotal = delayBase + i * stagger;
+      this._artilleryStrikes.push({
+        x: sx,
+        y: sy,
+        delay: delayTotal,
+        delayTotal,
+        radius,
+        damage,
+        effectScale,
+      });
+    }
+  }
+
+  /** Обновить активные зоны миномётного залпа и взорвать созревшие. */
+  _updateArtilleryStrikes(dt, player, effects, sound) {
+    if (!this._artilleryStrikes || this._artilleryStrikes.length === 0) return;
+
+    for (let i = this._artilleryStrikes.length - 1; i >= 0; i--) {
+      const strike = this._artilleryStrikes[i];
+      strike.delay -= dt;
+      if (strike.delay > 0) continue;
+
+      this._artilleryStrikes.splice(i, 1);
+      this._detonateArtilleryStrike(strike, player, effects, sound);
+    }
+  }
+
+  /** Взорвать одну зону миномётного залпа: AoE-урон игроку + эффекты. */
+  _detonateArtilleryStrike(strike, player, effects, sound) {
+    if (effects && typeof effects.spawnExplosion === 'function') {
+      effects.spawnExplosion(strike.x, strike.y, strike.effectScale ?? 1);
+    }
+    if (sound && typeof sound.playExplosion === 'function') {
+      sound.playExplosion();
+    }
+
+    if (!player || player.isDead) return;
+    const dist = Math.hypot(player.x - strike.x, player.y - strike.y);
+    if (dist <= strike.radius + player.size / 2) {
+      player.takeDamage(strike.damage);
+    }
+  }
+
   render(ctx) {
     if (this.isDead) return;
 
@@ -812,7 +994,7 @@ export class Enemy {
     const baseY = Math.round(this.y);
     const half = this.size / 2;
 
-    const isBoss = this.type === 'boss';
+    const isBoss = !!typeDef.isBoss;
     const bossEnraged = isBoss && this._bossEnraged;
     const bodyColor = bossEnraged
       ? (typeDef.enragedBodyColor ?? typeDef.bodyColor)
@@ -891,9 +1073,9 @@ export class Enemy {
       ctx.stroke();
     }
 
-    // Boss: телеграф залпа — пульсирующее кольцо вокруг корпуса и
+    // «Бастион»: телеграф залпа — пульсирующее кольцо вокруг корпуса и
     // маркеры-направления заряда.
-    if (isBoss && this._volleyWindup > 0) {
+    if (this.type === 'boss' && this._volleyWindup > 0) {
       const total = typeDef.volleyWindup;
       const t = 1 - this._volleyWindup / total;
       const r = half + 6 + 10 * t;
@@ -923,6 +1105,38 @@ export class Enemy {
       ctx.beginPath();
       ctx.arc(x, baseY, r, 0, Math.PI * 2);
       ctx.stroke();
+    }
+
+    // «Гроза»: телеграф миномётного залпа — пунктирное кольцо вокруг
+    // корпуса и угловые маркеры наведения.
+    if (this.type === 'bossArtillery' && this._barrageWindup > 0) {
+      const total = typeDef.barrageWindup;
+      const t = 1 - this._barrageWindup / total;
+      const r = half + 6 + 12 * t;
+
+      ctx.save();
+      ctx.strokeStyle = `rgba(110, 220, 255, ${0.35 + 0.5 * t})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.arc(x, baseY, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = `rgba(190, 245, 255, ${0.45 + 0.5 * t})`;
+      for (let i = 0; i < 4; i++) {
+        const a = Math.PI / 4 + (Math.PI * 2 * i) / 4;
+        const px = Math.round(x + Math.cos(a) * (half + 5));
+        const py = Math.round(baseY + Math.sin(a) * (half + 5));
+        ctx.fillRect(px - 1, py - 1, 2, 2);
+      }
+      ctx.restore();
+    }
+
+    // «Гроза»: маркеры будущих миномётных ударов на земле. Рисуются до
+    // тела, чтобы корпус и снаряды оставались поверх предупреждений.
+    if (this.type === 'bossArtillery' && this._artilleryStrikes.length > 0) {
+      this._renderArtilleryStrikes(ctx);
     }
 
     // Sniper: телеграф прицеливания — пунктирная линия в направлении
@@ -1056,9 +1270,9 @@ export class Enemy {
       }
     }
 
-    // Boss: угловые бронеплиты + центральное ядро-реактор. В ярости
+    // «Бастион»: угловые бронеплиты + центральное ядро-реактор. В ярости
     // корпус меняет цвет, а ядро пульсирует.
-    if (isBoss) {
+    if (this.type === 'boss') {
       ctx.fillStyle = flashed ? '#ffffff' : accentColor;
       const cs = Math.max(4, Math.round(this.size * 0.18));
       ctx.fillRect(x - half, y - half, cs, cs);
@@ -1082,8 +1296,33 @@ export class Enemy {
       );
     }
 
+    // «Гроза»: боковые пусковые блоки, поперечный визор и пульсирующий
+    // сенсор — силуэт отличается от угловых плит «Бастиона».
+    if (this.type === 'bossArtillery') {
+      ctx.fillStyle = flashed ? '#ffffff' : accentColor;
+
+      const podW = Math.max(4, Math.round(this.size * 0.16));
+      const podH = Math.max(8, Math.round(this.size * 0.34));
+      const podY = y - Math.floor(podH / 2);
+      ctx.fillRect(x - half + 2, podY, podW, podH);
+      ctx.fillRect(x + half - 2 - podW, podY, podW, podH);
+
+      const visorH = Math.max(2, Math.round(this.size * 0.1));
+      ctx.fillRect(
+        x - half + 4,
+        y - Math.floor(visorH / 2),
+        this.size - 8,
+        visorH
+      );
+
+      const eye = Math.max(4, Math.round(this.size * 0.14));
+      const eyeOn = !bossEnraged || Math.floor(this._blinkPhase * 10) % 2 === 0;
+      ctx.fillStyle = flashed ? '#ffffff' : (eyeOn ? typeDef.eyeColor : accentColor);
+      ctx.fillRect(x - Math.floor(eye / 2), y - Math.floor(eye / 2), eye, eye);
+    }
+
     const c = CANNON_OFFSETS[this.facing8];
-    if (isBoss) {
+    if (this.type === 'boss') {
       // Крупное орудие на краю корпуса в направлении взгляда.
       const len = Math.hypot(c.x, c.y) || 1;
       const dist = half - 5;
@@ -1094,6 +1333,24 @@ export class Enemy {
 
       ctx.fillStyle = typeDef.eyeColor;
       ctx.fillRect(bx - 2, by - 2, 4, 4);
+    } else if (this.type === 'bossArtillery') {
+      // Парные миномётные стволы по бокам от направления взгляда.
+      const len = Math.hypot(c.x, c.y) || 1;
+      const nx = c.x / len;
+      const ny = c.y / len;
+      const px = -ny;
+      const py = nx;
+      const dist = half - 4;
+      const sep = Math.max(5, Math.round(this.size * 0.15));
+
+      for (const side of [-1, 1]) {
+        const bx = Math.round(x + nx * dist + px * sep * side);
+        const by = Math.round(y + ny * dist + py * sep * side);
+        ctx.fillStyle = flashed ? '#ffffff' : accentColor;
+        ctx.fillRect(bx - 2, by - 2, 4, 4);
+        ctx.fillStyle = typeDef.eyeColor;
+        ctx.fillRect(bx - 1, by - 1, 2, 2);
+      }
     } else if (this.type === 'sniper') {
       // Длинный ствол, выступающий за корпус в направлении взгляда.
       const len = Math.hypot(c.x, c.y) || 1;
@@ -1115,6 +1372,55 @@ export class Enemy {
     }
 
     this._renderHealthBar(ctx, x, y - half - 5);
+  }
+
+  /**
+   * Отрисовка зон миномётного залпа «Грозы»: граница опасной зоны,
+   * прицельные засечки и сжимающееся внутреннее кольцо-таймер.
+   */
+  _renderArtilleryStrikes(ctx) {
+    for (const strike of this._artilleryStrikes) {
+      const sx = Math.round(strike.x);
+      const sy = Math.round(strike.y);
+      const total = strike.delayTotal > 0 ? strike.delayTotal : 1;
+      const t = Math.max(0, Math.min(1, 1 - strike.delay / total));
+      const r = strike.radius;
+
+      ctx.fillStyle = `rgba(70, 190, 235, ${0.05 + 0.10 * t})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = `rgba(120, 225, 255, ${0.45 + 0.45 * t})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Прицельные засечки по четырём сторонам круга.
+      const gap = r + 2;
+      const tick = 6;
+      ctx.strokeStyle = `rgba(120, 225, 255, ${0.35 + 0.45 * t})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(sx - gap - tick, sy);
+      ctx.lineTo(sx - gap, sy);
+      ctx.moveTo(sx + gap, sy);
+      ctx.lineTo(sx + gap + tick, sy);
+      ctx.moveTo(sx, sy - gap - tick);
+      ctx.lineTo(sx, sy - gap);
+      ctx.moveTo(sx, sy + gap);
+      ctx.lineTo(sx, sy + gap + tick);
+      ctx.stroke();
+
+      // Сжимающееся кольцо — момент взрыва.
+      const innerR = Math.max(1, r * (1 - t));
+      ctx.strokeStyle = `rgba(255, 230, 150, ${0.55 + 0.35 * t})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(sx, sy, innerR, 0, Math.PI * 2);
+      ctx.stroke();
+    }
   }
 
   _renderHealthBar(ctx, x, y) {
@@ -1149,9 +1455,10 @@ export class Enemy {
       ctx.fillRect(barX, barY, fillW, 1);
     }
 
-    // Boss: отметка порога смены фазы (60% HP) на полосе здоровья.
-    if (this.type === 'boss') {
-      const threshold = ENEMY_TYPES.boss.enrageThreshold ?? 0.6;
+    // Boss: отметка порога смены фазы на полосе здоровья.
+    const typeDef = ENEMY_TYPES[this.type];
+    if (typeDef?.isBoss) {
+      const threshold = typeDef.enrageThreshold ?? 0.6;
       const markX = Math.round(barX + barW * threshold);
       ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
       ctx.fillRect(markX, barY, 1, barH);

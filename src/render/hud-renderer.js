@@ -55,9 +55,10 @@ export class HudRenderer {
 
     const def = wm.currentDefinition;
     const isBoss = !!def?.isBoss;
+    const bossDef = isBoss ? ENEMY_TYPES[def.bossType] : null;
 
     const waveText = isBoss
-      ? `ВОЛНА ${wm.currentWave}/${wm.totalWaves} — БОСС`
+      ? `ВОЛНА ${wm.currentWave}/${wm.totalWaves} — ${def.label ?? 'БОСС'}`
       : `ВОЛНА ${wm.currentWave}/${wm.totalWaves}`;
 
     const showEnemies =
@@ -68,7 +69,9 @@ export class HudRenderer {
     const enemyText = showEnemies ? `ВРАГОВ: ${remaining}` : '';
     const sep = ' · ';
 
-    const color = isBoss ? '#d24a4a' : '#e8b44a';
+    const color = isBoss
+      ? (bossDef?.bossBarColor ?? '#d24a4a')
+      : '#e8b44a';
 
     ctx.font = 'bold 8px monospace';
     ctx.textBaseline = 'top';
@@ -116,10 +119,11 @@ export class HudRenderer {
    */
   _renderBossBar(ctx) {
     const g = this.game;
-    const boss = g.enemies?.find(e => e.type === 'boss' && !e.isDead);
+    const boss = g.enemies?.find(e => ENEMY_TYPES[e.type]?.isBoss && !e.isDead);
     if (!boss) return;
 
-    const bossDef = ENEMY_TYPES.boss;
+    const bossDef = ENEMY_TYPES[boss.type] ?? ENEMY_TYPES.boss;
+    const bossName = bossDef.bossName ?? 'БОСС';
     const enraged = !!boss._bossEnraged;
     const ratio = boss.maxHp > 0
       ? Math.max(0, Math.min(1, boss.hp / boss.maxHp))
@@ -131,8 +135,8 @@ export class HudRenderer {
     const x = Math.round(CONFIG.baseWidth / 2 - barW / 2);
     const y = 24;
 
-    // Фон + рамка (в ярости — оранжевая).
-    const accent = enraged ? '#ff7a2b' : '#d24a4a';
+    // Фон + рамка (в ярости — оранжевая, в обычной фазе — цвет босса).
+    const accent = enraged ? '#ff7a2b' : (bossDef.bossBarColor ?? '#d24a4a');
     ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
     ctx.fillRect(x, y, barW, barH);
 
@@ -145,7 +149,7 @@ export class HudRenderer {
     ctx.textBaseline = 'top';
     ctx.textAlign = 'left';
     ctx.fillStyle = accent;
-    ctx.fillText(enraged ? 'БОСС — ЯРОСТЬ' : 'БОСС', x + 4, y + 3);
+    ctx.fillText(enraged ? `${bossName} — ЯРОСТЬ` : bossName, x + 4, y + 3);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = '#fff6d0';
@@ -204,9 +208,12 @@ export class HudRenderer {
       const next = wm.currentWave + 1;
       const nextDef = wm.definitions[next - 1];
       const label = nextDef?.label ? ` — ${nextDef.label}` : '';
+      const nextBossDef = nextDef?.isBoss ? ENEMY_TYPES[nextDef.bossType] : null;
       title = 'ВОЛНА ЗАЧИЩЕНА';
       sub = `Волна ${next}/${wm.totalWaves}${label} через ${t.toFixed(1)}с`;
-      color = nextDef?.isBoss ? '#d24a4a' : '#e8b44a';
+      color = nextDef?.isBoss
+        ? (nextBossDef?.bossBarColor ?? '#d24a4a')
+        : '#e8b44a';
 
       const currentDef = wm.definitions[wm.currentWave - 1];
       const pauseTotal = currentDef?.pauseAfter ?? CONFIG.waveIntermission;

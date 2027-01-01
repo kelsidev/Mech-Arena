@@ -263,7 +263,7 @@ export const ENEMY_TYPES = {
     projectileColor: '#b4ff5a',
   },
   boss: {
-    // Босс: крупный противник с двумя атаками и сменой фазы.
+    // Босс «Бастион» (5-я волна): крупный противник с двумя атаками и сменой фазы.
     // Фаза 1 (HP > enrageThreshold): сближается; на средней дистанции
     // останавливается и после короткого телеграфа (volleyWindup) делает
     // веерный залп снарядов; вблизи запускает слэм по площади (как heavy,
@@ -271,6 +271,9 @@ export const ENEMY_TYPES = {
     // Фаза 2 (HP <= enrageThreshold): ускоряется, быстрее перезаряжает
     // атаки и наносит больше урона; залп превращается в круговой обстрел
     // (enragedRingCount снарядов с вращением).
+    isBoss: true,
+    bossName: 'БАСТИОН',
+    bossBarColor: '#d24a4a',
     speedMult: 0.5,
     hpMult: 8.0,
     attackCooldownMult: 3.5,
@@ -314,6 +317,59 @@ export const ENEMY_TYPES = {
     enrageProjectileSpeedMult: 1.15,
     enragedRingCount: 10,        // снарядов в круговом залпе фазы 2
     ringRotationSpeed: 0.8,      // рад/с — вращение рисунка кругового залпа
+    enragePulseTime: 0.5,        // сек — визуальный импульс смены фазы
+  },
+  bossArtillery: {
+    // Второй босс «Гроза» (финальная 10-я волна): осадный робот.
+    // Фаза 1: держит среднюю дистанцию и накрывает игрока миномётным
+    // залпом — несколько зон поражения с задержкой и телеграфом-кругами;
+    // вплотную запускает слэм-импульс (как у «Бастиона», но крупнее).
+    // Фаза 2 (HP <= enrageThreshold): ускоряется, чаще атакует, увеличивает
+    // урон и число зон миномётного залпа, а задержка взрыва сокращается.
+    isBoss: true,
+    bossName: 'ГРОЗА',
+    bossBarColor: '#3a9ec4',
+    speedMult: 0.45,
+    hpMult: 8.5,
+    attackCooldownMult: 3.8,
+    contactDamageMult: 1.0,      // прямой контактный урон не используется
+    sizeMult: 3.5,               // тело 42px — крупный, но легче «Бастиона»
+    damageTakenMult: 0.8,        // броня
+    rewardMult: 25,              // металлолом за уничтожение
+
+    bodyColor: '#1d2a38',
+    bodyColorInner: '#293d50',
+    accentColor: '#2f8fbf',
+    eyeColor: '#a6f0ff',
+    enragedBodyColor: '#2a223d',
+    enragedBodyColorInner: '#40325c',
+    enragedAccentColor: '#ffb84a',
+
+    // Ближний слэм-импульс.
+    slamRange: 70,               // px — дистанция запуска
+    slamRadius: 82,              // px — радиус поражения
+    slamDamageMult: 1.55,        // × baseContactDamage
+    slamWindup: 0.85,            // сек — телеграф (130 × 0.85 = 110px > 82+6)
+    slamEffectScale: 1.7,
+
+    // Миномётный залп (дальняя атака).
+    barrageRange: 320,           // px — максимальная дистанция запуска
+    barrageWindup: 0.6,          // сек — телеграф залпа вокруг босса
+    barrageCount: 3,             // зон поражения в фазе 1
+    barrageSpread: 46,           // px — радиус разброса зон вокруг игрока
+    strikeRadius: 34,            // px — радиус одной зоны поражения
+    strikeDelay: 1.25,           // сек — задержка перед взрывом (130 × 1.25 > 34)
+    strikeStagger: 0.12,         // сек — сдвиг взрывов внутри залпа
+    strikeDamageMult: 1.25,      // × baseContactDamage
+    strikeEffectScale: 1.15,     // масштаб визуального взрыва
+
+    // Фаза 2 (ярость).
+    enrageThreshold: 0.5,        // доля HP, при которой включается фаза 2
+    enrageSpeedMult: 1.3,
+    enrageCooldownMult: 0.65,
+    enrageDamageMult: 1.2,
+    enrageBarrageCount: 5,       // зон поражения в фазе 2
+    enrageStrikeDelayMult: 0.8,  // множитель задержки взрыва в фазе 2
     enragePulseTime: 0.5,        // сек — визуальный импульс смены фазы
   },
 };

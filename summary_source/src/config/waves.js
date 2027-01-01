@@ -12,9 +12,11 @@
 //   chargerCount          — сколько из них — штурмовики-тараны (charger)
 //   bomberCount           — сколько из них — подрывники (bomber)
 //   heavyCount            — сколько из них — тяжёлые (heavy)
-//   bossCount             — сколько из них — боссы (boss); босс добавляется
+//   bossCount             — сколько из них — боссы; босс добавляется
 //                           сверх обычного состава, поэтому enemies уже
 //                           включает bossCount
+//   bossType              — ключ типа босса из ENEMY_TYPES для этой волны
+//                           (например, 'boss' или 'bossArtillery')
 //   (остальные — chaser)
 //   hpMult                — множитель HP (от CONFIG.enemyMaxHp)
 //   speedMult             — множитель скорости (от CONFIG.enemySpeed)
@@ -71,6 +73,10 @@ export const WAVE_SCALING = {
 
   boss: {
     every: 5,          // каждая N-я волна — босс (0 = отключить)
+    // Типы боссов по порядку появления: 5-я волна — «Бастион» (boss),
+    // 10-я — финальный «Гроза» (bossArtillery). Если боссовых волн больше,
+    // чем типов, используется последний тип из списка.
+    types: ['boss', 'bossArtillery'],
     hpMult: 1.4,       // доп. множитель HP для босса
     speedMult: 1.1,    // доп. множитель скорости для босса
     pauseAfter: 4.0,   // пауза после боссовой волны, сек
@@ -142,6 +148,15 @@ export function getWaveDefinition(waveNum) {
   const isBoss = s.boss.every > 0 && n % s.boss.every === 0;
   const bossCount = isBoss ? 1 : 0;
 
+  // Тип босса чередуется по номеру боссовой волны. Для волн сверх списка
+  // используется последний (самый сложный) тип.
+  let bossType = null;
+  if (isBoss) {
+    const bossTypes = s.boss.types?.length ? s.boss.types : ['boss'];
+    const bossIndex = Math.floor(n / s.boss.every) - 1;
+    bossType = bossTypes[Math.min(Math.max(0, bossIndex), bossTypes.length - 1)];
+  }
+
   const def = {
     // Босс добавляется сверх обычного состава волны (квоты считались
     // по enemies без босса), поэтому итоговое enemies включает bossCount.
@@ -153,13 +168,14 @@ export function getWaveDefinition(waveNum) {
     bomberCount,
     heavyCount,
     bossCount,
+    bossType,
     hpMult: isBoss ? +(hpMult * s.boss.hpMult).toFixed(3) : hpMult,
     speedMult: isBoss ? +(speedMult * s.boss.speedMult).toFixed(3) : speedMult,
     spawnIntervalMult,
     contactDamage,
     attackCooldownDuration,
     isBoss,
-    label: isBoss ? 'БОСС' : `Волна ${n}`,
+    label: isBoss ? (n === s.totalWaves ? 'ФИНАЛЬНЫЙ БОСС' : 'БОСС') : `Волна ${n}`,
   };
   if (isBoss) def.pauseAfter = s.boss.pauseAfter;
   return def;

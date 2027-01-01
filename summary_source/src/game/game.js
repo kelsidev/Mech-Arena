@@ -1,4 +1,4 @@
-import { CONFIG } from '../config/config.js';
+import { CONFIG, ENEMY_TYPES } from '../config/config.js';
 import { WEAPONS, WEAPON_UNLOCK_COSTS } from '../config/weapons.js';
 import { ITEMS, SYNERGIES, UNLOCK_COSTS } from '../config/items.js';
 import { HULLS, HULL_ORDER, DEFAULT_HULL_ID } from '../config/hulls.js';
@@ -1074,7 +1074,7 @@ export class Game {
     this.sound.playZap();
 
     if (best.isDead) {
-      this.effects.spawnExplosion(best.x, best.y, best.type === 'boss' ? 2 : 1);
+      this.effects.spawnExplosion(best.x, best.y, ENEMY_TYPES[best.type]?.isBoss ? 2 : 1);
       this.sound.playExplosion();
     }
 
@@ -1616,7 +1616,7 @@ export class Game {
             }
 
             if (e.isDead) {
-              this.effects.spawnExplosion(e.x, e.y, e.type === 'boss' ? 2 : 1);
+              this.effects.spawnExplosion(e.x, e.y, ENEMY_TYPES[e.type]?.isBoss ? 2 : 1);
               this.sound.playExplosion();
             }
 
@@ -1720,7 +1720,7 @@ export class Game {
       if (ed <= h.radius + e.size / 2) {
         e.takeDamage(h.damage);
         if (e.isDead) {
-          this.effects.spawnExplosion(e.x, e.y, e.type === 'boss' ? 2 : 1);
+          this.effects.spawnExplosion(e.x, e.y, ENEMY_TYPES[e.type]?.isBoss ? 2 : 1);
         }
       }
     }
