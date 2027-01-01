@@ -128,6 +128,13 @@ export const GARAGE_LAYOUT = {
   startButton:  { x: 360, y: 236, w: 112, h: 26 },
   backButton:   { x: 268, y: 236, w: 86,  h: 26 },
   shopButton:   { x: 162, y: 236, w: 100, h: 26 },
+  hullSelector: {
+    startX: 14,
+    startY: 136,
+    buttonW: 44,
+    buttonH: 11,
+    gap: 2,
+  },
   slots: {
     startX: 172,
     startY: 46,
@@ -165,6 +172,16 @@ export function getGarageCatalogRect(index) {
     y: startY + row * (cellH + gapY),
     w: cellW,
     h: cellH,
+  };
+}
+
+export function getGarageHullRect(index) {
+  const { startX, startY, buttonW, buttonH, gap } = GARAGE_LAYOUT.hullSelector;
+  return {
+    x: startX + index * (buttonW + gap),
+    y: startY,
+    w: buttonW,
+    h: buttonH,
   };
 }
 

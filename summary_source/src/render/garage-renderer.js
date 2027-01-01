@@ -1,10 +1,12 @@
 import { CONFIG } from '../config/config.js';
 import { ITEMS, ITEM_RARITY, UNLOCK_COSTS } from '../config/items.js';
+import { HULLS, HULL_ORDER, DEFAULT_HULL_ID } from '../config/hulls.js';
 import { SLOT_DEFINITIONS } from '../systems/equipment-system.js';
 import {
   GARAGE_LAYOUT,
   getGarageSlotRect,
   getGarageCatalogRect,
+  getGarageHullRect,
 } from '../utils/ui-layout.js';
 import { renderArena } from './arena-renderer.js';
 
@@ -32,6 +34,7 @@ export class GarageRenderer {
     this._renderBackground(ctx);
     this._renderHeader(ctx);
     this._renderPreview(ctx);
+    this._renderHullSelector(ctx);
     this._renderStats(ctx);
     this._renderSlots(ctx);
     this._renderCatalog(ctx);
@@ -230,6 +233,7 @@ export class GarageRenderer {
     ctx.restore();
 
     // Подпись корпуса поверх превью.
+    const hull = this._getSelectedHull();
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.font = '5px monospace';
@@ -238,7 +242,41 @@ export class GarageRenderer {
 
     ctx.font = 'bold 8px monospace';
     ctx.fillStyle = '#fff6d0';
-    ctx.fillText('STANDARD', p.x + 7, p.y + 13);
+    ctx.fillText(hull.name, p.x + 7, p.y + 13);
+  }
+
+  _getSelectedHull() {
+    return HULLS[this.game.selectedHullId] ?? HULLS[DEFAULT_HULL_ID];
+  }
+
+  /** Переключатель стартовых корпусов под превью робота. */
+  _renderHullSelector(ctx) {
+    const g = this.game;
+
+    for (let i = 0; i < HULL_ORDER.length; i++) {
+      const hull = HULLS[HULL_ORDER[i]];
+      if (!hull) continue;
+
+      const r = getGarageHullRect(i);
+      const { x, y, w, h } = r;
+      const selected = g.selectedHullId === hull.id;
+
+      ctx.fillStyle = selected ? 'rgba(30, 38, 52, 0.96)' : 'rgba(8, 10, 15, 0.78)';
+      ctx.fillRect(x, y, w, h);
+
+      ctx.strokeStyle = selected ? hull.colors.accent : '#2a2f3a';
+      ctx.lineWidth = selected ? 1.5 : 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+
+      ctx.font = selected ? 'bold 5px monospace' : '5px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = selected ? '#fff6d0' : '#8a90a0';
+      ctx.fillText(hull.name, x + w / 2, y + h / 2 + 0.5);
+    }
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
   }
 
   _drawPedestal(ctx, cx, topY) {
@@ -277,17 +315,19 @@ export class GarageRenderer {
     ctx.fillStyle = '#2f3746';
     ctx.fillRect(p.x + 6, p.y + 15, p.w - 12, 1);
 
+    const armor = ps.armor ?? 0;
     const rows = [
       ['HP',          String(Math.round(ps.maxHp))],
+      ['БРОНЯ',       armor > 0 ? `${Math.round(armor * 100)}%` : '—'],
+      ['СКОРОСТЬ',    String(Math.round(ps.speed))],
       ['УРОН (MG)',   String(Math.round(w.damage))],
       ['ТЕМП (MG)',   `${w.fireRate.toFixed(1)}/с`],
-      ['СКОРОСТЬ',    String(Math.round(ps.speed))],
       ['ЩИТ',         ps.shieldMax > 0 ? String(Math.round(ps.shieldMax)) : '—'],
       ['ПОДБОР',      String(Math.round(18 + (ps.magnetRadius || 0)))],
     ];
 
     ctx.font = '7px monospace';
-    let ry = p.y + 19;
+    let ry = p.y + 18;
     for (const [label, value] of rows) {
       ctx.textAlign = 'left';
       ctx.fillStyle = '#8a90a0';
@@ -297,7 +337,7 @@ export class GarageRenderer {
       ctx.fillStyle = '#fff6d0';
       ctx.fillText(value, p.x + p.w - 7, ry);
 
-      ry += 9.5;
+      ry += 8;
     }
     ctx.textAlign = 'left';
   }
@@ -504,15 +544,18 @@ export class GarageRenderer {
     this._drawPanel(ctx, p, false);
 
     if (!def) {
+      const hull = this._getSelectedHull();
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
       ctx.font = 'bold 7px monospace';
       ctx.fillStyle = '#8a90a0';
-      ctx.fillText('СБОРКА РОБОТА', p.x + 8, p.y + 7);
+      ctx.fillText(`КОРПУС · ${hull.name}`, p.x + 8, p.y + 5);
 
-      ctx.font = '7px monospace';
-      ctx.fillStyle = '#6d7484';
-      ctx.fillText('Выберите оборудование, чтобы посмотреть описание.', p.x + 8, p.y + 19);
+      ctx.font = '6px monospace';
+      ctx.fillStyle = '#b8c0d0';
+      this._wrapLines(ctx, hull.desc, p.w - 16, 2, (line, i) => {
+        ctx.fillText(line, p.x + 8, p.y + 17 + i * 8);
+      });
       return;
     }
 

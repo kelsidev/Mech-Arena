@@ -4,6 +4,7 @@
 // При недоступном или повреждённом хранилище используется безопасное значение по умолчанию.
 
 import { ITEMS, DEFAULT_UNLOCKED_ITEMS } from '../config/items.js';
+import { HULLS, DEFAULT_HULL_ID } from '../config/hulls.js';
 
 const STORAGE_KEY = 'scrapArena.save.v1';
 
@@ -20,6 +21,10 @@ function normalizeUnlocked(value) {
     }
   }
   return [...unlocked];
+}
+
+function normalizeHull(value) {
+  return typeof value === 'string' && HULLS[value] ? value : DEFAULT_HULL_ID;
 }
 
 export class SaveSystem {
@@ -39,6 +44,7 @@ export class SaveSystem {
     const fallback = {
       totalScrap: 0,
       unlockedItems: normalizeUnlocked(null),
+      selectedHull: DEFAULT_HULL_ID,
     };
     if (!this.storage) return fallback;
 
@@ -51,6 +57,7 @@ export class SaveSystem {
       return {
         totalScrap: normalizeScrap(parsed?.totalScrap),
         unlockedItems: normalizeUnlocked(parsed?.unlockedItems),
+        selectedHull: normalizeHull(parsed?.selectedHull),
       };
     } catch (_) {
       return fallback;
@@ -69,6 +76,9 @@ export class SaveSystem {
         unlockedItems: progress.unlockedItems !== undefined
           ? normalizeUnlocked(progress.unlockedItems)
           : current.unlockedItems,
+        selectedHull: progress.selectedHull !== undefined
+          ? normalizeHull(progress.selectedHull)
+          : current.selectedHull,
       };
       this.storage.setItem(STORAGE_KEY, JSON.stringify(data));
       return true;

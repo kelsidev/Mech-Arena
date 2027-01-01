@@ -1,4 +1,5 @@
 import { CONFIG, CANNON_OFFSETS } from '../config/config.js';
+import { HULLS, DEFAULT_HULL_ID } from '../config/hulls.js';
 import { clamp, angle8 } from '../utils/math.js';
 
 export class Player {
@@ -10,6 +11,8 @@ export class Player {
 
     this.maxHp = CONFIG.playerMaxHp;
     this.hp = this.maxHp;
+    this.armor = 0;                 // доля снижения входящего урона (0..0.8)
+    this.hullId = DEFAULT_HULL_ID;  // визуальный корпус (цвета из HULLS)
     this.shield = 0;
     this.shieldMax = 0;
     this.invulnerable = false;
@@ -49,6 +52,8 @@ export class Player {
 
     this.speed = stats.speed ?? this.speed;
     this.maxHp = stats.maxHp ?? this.maxHp;
+    this.armor = stats.armor ?? 0;
+    this.hullId = stats.hullId && HULLS[stats.hullId] ? stats.hullId : this.hullId;
     this.shieldMax = stats.shieldMax ?? 0;
 
     // Производные статы от модулей — единый источник правды для любого кода.
@@ -92,6 +97,8 @@ export class Player {
     }
 
     if (remaining > 0) {
+      const reduction = clamp(this.armor, 0, 0.8);
+      remaining *= (1 - reduction);
       this.hp = clamp(this.hp - remaining, 0, this.maxHp);
     }
 
@@ -182,18 +189,20 @@ export class Player {
     ctx.fillRect(x - half + 2, y - half + 2, this.size, this.size);
 
     const flashed = this.hitFlash > 0;
+    const hull = HULLS[this.hullId] ?? HULLS[DEFAULT_HULL_ID];
+    const colors = hull.colors;
 
-    ctx.fillStyle = flashed ? '#a83a3a' : '#2d3540';
+    ctx.fillStyle = flashed ? '#a83a3a' : colors.body;
     ctx.fillRect(x - half, y - half, this.size, this.size);
 
-    ctx.fillStyle = flashed ? '#d24a4a' : '#3d4653';
+    ctx.fillStyle = flashed ? '#d24a4a' : colors.inner;
     ctx.fillRect(x - half + 1, y - half + 1, this.size - 2, this.size - 2);
 
     const c = CANNON_OFFSETS[this.facing8];
-    ctx.fillStyle = '#e8b44a';
+    ctx.fillStyle = colors.accent;
     ctx.fillRect(x + c.x - 2, y + c.y - 2, 4, 4);
 
-    ctx.fillStyle = '#fff6d0';
+    ctx.fillStyle = flashed ? '#ffcccc' : colors.eye;
     ctx.fillRect(x + c.x - 1, y + c.y - 1, 2, 2);
 
     // Индикатор щита — синяя рамка вокруг корпуса.

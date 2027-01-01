@@ -1,6 +1,7 @@
 import { CONFIG } from '../config/config.js';
 import { WEAPONS } from '../config/weapons.js';
 import { ITEMS, SYNERGIES, UNLOCK_COSTS } from '../config/items.js';
+import { HULLS, HULL_ORDER, DEFAULT_HULL_ID } from '../config/hulls.js';
 import { clamp } from '../utils/math.js';
 import {
   getWeaponSlotRect,
@@ -9,6 +10,7 @@ import {
   getInventoryCellRect,
   getGarageSlotRect,
   getGarageCatalogRect,
+  getGarageHullRect,
   getShopOfferRect,
   INVENTORY_GRID,
   MENU_LAYOUT,
@@ -75,6 +77,7 @@ export class Game {
     this.scrap = 0;
     this.totalScrap = progress.totalScrap;
     this.unlockedItems = new Set(progress.unlockedItems);
+    this.selectedHullId = progress.selectedHull ?? DEFAULT_HULL_ID;
 
     // Система предметов, слотов и модификаторов
     this.itemSystem = new ItemSystem();
@@ -325,6 +328,24 @@ export class Game {
         this._onGarageCatalogClick(itemId);
       }, 'garage');
     }
+
+    for (let i = 0; i < HULL_ORDER.length; i++) {
+      const hullId = HULL_ORDER[i];
+      const r = getGarageHullRect(i);
+      this.input.addUIButton(r.x, r.y, r.w, r.h, () => {
+        if (this.state !== 'garage') return;
+        this._onGarageHullClick(hullId);
+      }, 'garage');
+    }
+  }
+
+  _onGarageHullClick(hullId) {
+    if (!HULLS[hullId] || this.selectedHullId === hullId) return;
+    this.selectedHullId = hullId;
+    this.garageSelectedItem = null;
+    this._persistProgress();
+    this._refreshGaragePreview();
+    this.sound.playUIClick();
   }
 
   _onGarageSlotClick(slotKey) {
@@ -461,16 +482,20 @@ export class Game {
     this.saveSystem.save({
       totalScrap: this.totalScrap,
       unlockedItems: [...this.unlockedItems],
+      selectedHull: this.selectedHullId,
     });
   }
 
   // === Статы и предметы ===
 
-  /** Базовые характеристики игрока до модификаторов. */
+  /** Базовые характеристики игрока до модификаторов (от выбранного корпуса). */
   _getPlayerBaseStats() {
+    const hull = HULLS[this.selectedHullId] ?? HULLS[DEFAULT_HULL_ID];
     return {
-      speed: CONFIG.playerSpeed,
-      maxHp: CONFIG.playerMaxHp,
+      hullId: hull.id,
+      speed: hull.stats.speed,
+      maxHp: hull.stats.maxHp,
+      armor: hull.stats.armor ?? 0,
       healPerSecond: 0,
       shieldMax: 0,
       magnetRadius: 0,
