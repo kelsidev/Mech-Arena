@@ -1,6 +1,7 @@
 import { CONFIG } from '../config/config.js';
 import { ITEMS, ITEM_RARITY, UNLOCK_COSTS } from '../config/items.js';
-import { SHOP_LAYOUT, getShopOfferRect } from '../utils/ui-layout.js';
+import { WEAPONS, WEAPON_UNLOCK_COSTS } from '../config/weapons.js';
+import { SHOP_LAYOUT, getShopOfferRect, getShopTabRect } from '../utils/ui-layout.js';
 import { renderArena } from './arena-renderer.js';
 
 const ITEM_TYPE_LABELS = {
@@ -8,6 +9,7 @@ const ITEM_TYPE_LABELS = {
   armor:     'БРОНЯ',
   engine:    'ДВИГАТЕЛЬ',
   module:    'МОДУЛЬ',
+  weapon:    'ОРУЖИЕ',
 };
 
 /**
@@ -117,7 +119,7 @@ export class ShopRenderer {
 
     ctx.font = '7px monospace';
     ctx.fillStyle = '#8a90a0';
-    ctx.fillText('РАЗБЛОКИРОВКА ОБОРУДОВАНИЯ', 98, 15);
+    ctx.fillText('РАЗБЛОКИРОВКА ОРУЖИЯ И МОДУЛЕЙ', 98, 15);
 
     this._renderScrapBadge(ctx);
   }
@@ -149,45 +151,114 @@ export class ShopRenderer {
 
   // === Витрина ===
 
+  _getOfferData(offerId) {
+    if (!offerId) return null;
+    const g = this.game;
+
+    if (WEAPONS[offerId]) {
+      const def = WEAPONS[offerId];
+      return {
+        id: offerId,
+        kind: 'weapon',
+        name: def.name,
+        desc: def.desc ?? '',
+        color: def.color ?? '#ffdd55',
+        rarityLabel: null,
+        typeLabel: ITEM_TYPE_LABELS.weapon,
+        unlocked: g.isWeaponUnlocked(offerId),
+        cost: WEAPON_UNLOCK_COSTS[offerId] ?? 0,
+      };
+    }
+
+    const def = ITEMS[offerId];
+    if (!def) return null;
+    const rarity = ITEM_RARITY[def.rarity];
+    return {
+      id: offerId,
+      kind: 'item',
+      name: def.name,
+      desc: def.desc,
+      color: rarity.color,
+      rarityLabel: rarity.label,
+      typeLabel: ITEM_TYPE_LABELS[def.type] ?? '',
+      unlocked: g.isItemUnlocked(offerId),
+      cost: UNLOCK_COSTS[offerId] ?? 0,
+    };
+  }
+
+  _getTabIds(tab) {
+    return tab === 'weapons' ? this.game.weaponOrder : Object.keys(ITEMS);
+  }
+
   _renderOffers(ctx) {
     const g = this.game;
     const p = SHOP_LAYOUT.offersPanel;
-    const ids = Object.keys(ITEMS);
-    const unlockedCount = ids.reduce(
-      (n, id) => n + (g.isItemUnlocked(id) ? 1 : 0), 0
+    const tab = g.shopTab === 'items' ? 'items' : 'weapons';
+    const ids = this._getTabIds(tab);
+    const offers = ids.map(id => this._getOfferData(id)).filter(Boolean);
+    const unlockedCount = offers.reduce(
+      (n, offer) => n + (offer.unlocked ? 1 : 0), 0
     );
 
     this._drawPanel(ctx, p, true);
-
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.font = 'bold 7px monospace';
-    ctx.fillStyle = '#e8b44a';
-    ctx.fillText('ВИТРИНА РАЗБЛОКИРОВОК', p.x + 8, p.y + 5);
+    this._renderTabs(ctx);
 
     ctx.textAlign = 'right';
+    ctx.textBaseline = 'top';
     ctx.font = '7px monospace';
     ctx.fillStyle = '#8a90a0';
-    ctx.fillText(`ОТКРЫТО: ${unlockedCount}/${ids.length}`, p.x + p.w - 8, p.y + 5);
-    ctx.textAlign = 'left';
+    ctx.fillText(`ОТКРЫТО: ${unlockedCount}/${offers.length}`, p.x + p.w - 8, p.y + 5);
 
-    for (let i = 0; i < ids.length; i++) {
-      const def = ITEMS[ids[i]];
+    for (let i = 0; i < offers.length; i++) {
+      const offer = offers[i];
       const r = getShopOfferRect(i);
-      const unlocked = g.isItemUnlocked(def.id);
-      const cost = UNLOCK_COSTS[def.id] ?? 0;
-      this._renderOfferCell(ctx, def, r, {
-        unlocked,
-        selected: g.shopSelectedItem === def.id,
-        affordable: unlocked || (cost > 0 && g.totalScrap >= cost),
+      this._renderOfferCell(ctx, offer, r, {
+        selected: g.shopSelectedItem === offer.id,
+        affordable: offer.unlocked || (offer.cost > 0 && g.totalScrap >= offer.cost),
       });
     }
   }
 
-  _renderOfferCell(ctx, def, r, state) {
-    const { unlocked, selected, affordable } = state;
-    const rarity = ITEM_RARITY[def.rarity];
-    const cost = UNLOCK_COSTS[def.id] ?? 0;
+  _renderTabs(ctx) {
+    const g = this.game;
+    const tabs = [
+      { key: 'weapons', label: 'ОРУЖИЕ' },
+      { key: 'items',   label: 'ОБОРУДОВАНИЕ' },
+    ];
+
+    for (let i = 0; i < tabs.length; i++) {
+      const tab = tabs[i];
+      const r = getShopTabRect(i);
+      const { x, y, w, h } = r;
+      const active = g.shopTab === tab.key;
+      const ids = this._getTabIds(tab.key);
+      const unlocked = ids.reduce(
+        (n, id) => n + (g._isShopOfferUnlocked(id) ? 1 : 0), 0
+      );
+      const label = `${tab.label} ${unlocked}/${ids.length}`;
+
+      ctx.fillStyle = active ? 'rgba(40, 34, 22, 0.98)' : 'rgba(11, 15, 22, 0.92)';
+      ctx.fillRect(x, y, w, h);
+
+      ctx.strokeStyle = active ? '#e8b44a' : '#3a4250';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = active ? 'bold 6px monospace' : '6px monospace';
+      ctx.fillStyle = active ? '#fff6d0' : '#8a90a0';
+      ctx.fillText(label, x + w / 2, y + h / 2 + 0.5);
+    }
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+  }
+
+  _renderOfferCell(ctx, offer, r, state) {
+    const { selected, affordable } = state;
+    const { unlocked, color } = offer;
+    const cost = offer.cost;
     const { x, y, w, h } = r;
 
     // Тень.
@@ -202,8 +273,8 @@ export class ShopRenderer {
     }
     ctx.fillRect(x, y, w, h);
 
-    // Верхняя полоса редкости.
-    ctx.fillStyle = unlocked ? rarity.color : '#3f4654';
+    // Верхняя полоса цвета.
+    ctx.fillStyle = unlocked ? color : '#3f4654';
     ctx.fillRect(x + 1, y + 1, w - 2, 2);
 
     // Рамка.
@@ -222,27 +293,27 @@ export class ShopRenderer {
     ctx.textBaseline = 'top';
     ctx.font = 'bold 6px monospace';
     ctx.fillStyle = selected ? '#fff6d0' : unlocked ? '#cfd3dc' : '#8e95a3';
-    const lines = this._wrapLines(ctx, def.name, w - 8, 2);
+    const lines = this._wrapLines(ctx, offer.name, w - 8, 2);
     for (let i = 0; i < lines.length; i++) {
-      ctx.fillText(lines[i], x + 4, y + 6 + i * 7);
+      ctx.fillText(lines[i], x + 4, y + 5 + i * 7);
     }
 
     if (unlocked) {
       ctx.font = 'bold 5px monospace';
       ctx.fillStyle = '#7fb98a';
-      ctx.fillText('ОТКРЫТО', x + 4, y + 31);
+      ctx.fillText('ОТКРЫТО', x + 4, y + 28);
     } else {
       ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
-      ctx.fillRect(x + 4, y + 28, w - 8, 1);
+      ctx.fillRect(x + 4, y + 26, w - 8, 1);
 
       const costText = String(cost);
-      const color = affordable ? '#e8b44a' : '#b96258';
+      const costColor = affordable ? '#e8b44a' : '#b96258';
       ctx.font = 'bold 6px monospace';
       ctx.textAlign = 'right';
-      ctx.fillStyle = color;
-      ctx.fillText(costText, x + w - 4, y + 31);
+      ctx.fillStyle = costColor;
+      ctx.fillText(costText, x + w - 4, y + 29);
       const tw = ctx.measureText(costText).width;
-      this._drawLockIcon(ctx, x + w - 12 - tw, y + 31, color);
+      this._drawLockIcon(ctx, x + w - 12 - tw, y + 28, costColor);
     }
 
     ctx.textAlign = 'left';
@@ -267,12 +338,11 @@ export class ShopRenderer {
   _renderDetails(ctx) {
     const g = this.game;
     const p = SHOP_LAYOUT.detailsPanel;
-    const itemId = g.shopSelectedItem;
-    const def = itemId ? ITEMS[itemId] : null;
+    const offer = this._getOfferData(g.shopSelectedItem);
 
     this._drawPanel(ctx, p, false);
 
-    if (!def) {
+    if (!offer) {
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
       ctx.font = 'bold 7px monospace';
@@ -285,35 +355,37 @@ export class ShopRenderer {
       return;
     }
 
-    const rarity = ITEM_RARITY[def.rarity];
-    const unlocked = g.isItemUnlocked(def.id);
-    const cost = UNLOCK_COSTS[def.id] ?? 0;
+    const unlocked = offer.unlocked;
+    const cost = offer.cost;
+    const unlockedHint = offer.kind === 'weapon'
+      ? '✓ ОТКРЫТО · ДОСТУПНО В ЗАБЕГАХ'
+      : '✓ ОТКРЫТО · ДОСТУПНО В ГАРАЖЕ И ЗАБЕГАХ';
+    const metaLabel = offer.rarityLabel
+      ? `${offer.rarityLabel.toUpperCase()} · ${offer.typeLabel}`
+      : offer.typeLabel;
 
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.font = 'bold 9px monospace';
     ctx.fillStyle = unlocked ? '#fff6d0' : '#cfd3dc';
-    ctx.fillText(def.name, p.x + 9, p.y + 7);
+    ctx.fillText(offer.name, p.x + 9, p.y + 7);
 
     ctx.textAlign = 'right';
     ctx.font = 'bold 6px monospace';
-    ctx.fillStyle = unlocked ? rarity.color : '#7f8798';
-    ctx.fillText(
-      `${rarity.label.toUpperCase()} · ${ITEM_TYPE_LABELS[def.type] ?? ''}`,
-      p.x + p.w - 9, p.y + 9
-    );
+    ctx.fillStyle = unlocked ? offer.color : '#7f8798';
+    ctx.fillText(metaLabel, p.x + p.w - 9, p.y + 9);
 
     ctx.textAlign = 'left';
     ctx.font = '6px monospace';
     ctx.fillStyle = unlocked ? '#b8c0d0' : '#858d9d';
-    this._wrapLines(ctx, def.desc, p.w - 18, 2, (line, i) => {
+    this._wrapLines(ctx, offer.desc, p.w - 18, 2, (line, i) => {
       ctx.fillText(line, p.x + 9, p.y + 21 + i * 8);
     });
 
     ctx.font = 'bold 6px monospace';
     if (unlocked) {
       ctx.fillStyle = '#7fb98a';
-      ctx.fillText('✓ ОТКРЫТО · ДОСТУПНО В ГАРАЖЕ И ЗАБЕГАХ', p.x + 9, p.y + 50);
+      ctx.fillText(unlockedHint, p.x + 9, p.y + 50);
     } else if (cost > 0 && g.totalScrap >= cost) {
       ctx.fillStyle = '#e8b44a';
       ctx.fillText(`ЦЕНА: ${cost} МЕТАЛЛОЛОМА`, p.x + 9, p.y + 50);
@@ -328,18 +400,17 @@ export class ShopRenderer {
 
   _renderButtons(ctx) {
     const g = this.game;
-    const itemId = g.shopSelectedItem;
-    const def = itemId ? ITEMS[itemId] : null;
+    const offer = this._getOfferData(g.shopSelectedItem);
 
     let buyLabel = 'ВЫБЕРИТЕ';
     let buyState = 'disabled';
 
-    if (def) {
-      if (g.isItemUnlocked(def.id)) {
+    if (offer) {
+      if (offer.unlocked) {
         buyLabel = 'ОТКРЫТО';
         buyState = 'done';
       } else {
-        const cost = UNLOCK_COSTS[def.id] ?? 0;
+        const cost = offer.cost;
         if (cost > 0 && g.totalScrap >= cost) {
           buyLabel = `КУПИТЬ · ${cost}`;
           buyState = 'enabled';

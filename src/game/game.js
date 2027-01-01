@@ -1,5 +1,5 @@
 import { CONFIG } from '../config/config.js';
-import { WEAPONS } from '../config/weapons.js';
+import { WEAPONS, WEAPON_UNLOCK_COSTS } from '../config/weapons.js';
 import { ITEMS, SYNERGIES, UNLOCK_COSTS } from '../config/items.js';
 import { HULLS, HULL_ORDER, DEFAULT_HULL_ID } from '../config/hulls.js';
 import { clamp } from '../utils/math.js';
@@ -12,6 +12,7 @@ import {
   getGarageCatalogRect,
   getGarageHullRect,
   getShopOfferRect,
+  getShopTabRect,
   INVENTORY_GRID,
   MENU_LAYOUT,
   GARAGE_LAYOUT,
@@ -77,6 +78,7 @@ export class Game {
     this.scrap = 0;
     this.totalScrap = progress.totalScrap;
     this.unlockedItems = new Set(progress.unlockedItems);
+    this.unlockedWeapons = new Set(progress.unlockedWeapons);
     this.selectedHullId = progress.selectedHull ?? DEFAULT_HULL_ID;
 
     // Система предметов, слотов и модификаторов
@@ -139,6 +141,7 @@ export class Game {
     this.menuFocus = 0;
     this.menuTime = 0;
     this._menuFocusBeforeControls = 0;
+    this.shopTab = 'weapons';
     this.shopSelectedItem = null;
     this._registerMenuButtons();
     this._registerGarageButtons();
@@ -229,8 +232,8 @@ export class Game {
   _openShop() {
     if (this.state !== 'garage') return;
     this.state = 'shop';
-    const ids = Object.keys(ITEMS);
-    this.shopSelectedItem = ids.find(id => !this.isItemUnlocked(id)) ?? ids[0] ?? null;
+    this.shopTab = 'weapons';
+    this.shopSelectedItem = this._pickDefaultShopSelection(this.shopTab);
     this.input.setActiveUIGroup('shop');
     this.sound.playUIClick();
   }
@@ -243,13 +246,26 @@ export class Game {
   }
 
   _registerShopButtons() {
-    const itemIds = Object.keys(ITEMS);
-    for (let i = 0; i < itemIds.length; i++) {
-      const itemId = itemIds[i];
+    const maxOffers = Math.max(this.weaponOrder.length, Object.keys(ITEMS).length);
+    for (let i = 0; i < maxOffers; i++) {
       const r = getShopOfferRect(i);
       this.input.addUIButton(r.x, r.y, r.w, r.h, () => {
         if (this.state !== 'shop') return;
-        this.shopSelectedItem = itemId;
+        const offerId = this._getShopOfferIds()[i];
+        if (!offerId) return;
+        this.shopSelectedItem = offerId;
+        this.sound.playUIClick();
+      }, 'shop');
+    }
+
+    const shopTabs = ['weapons', 'items'];
+    for (let i = 0; i < shopTabs.length; i++) {
+      const tab = shopTabs[i];
+      const r = getShopTabRect(i);
+      this.input.addUIButton(r.x, r.y, r.w, r.h, () => {
+        if (this.state !== 'shop' || this.shopTab === tab) return;
+        this.shopTab = tab;
+        this.shopSelectedItem = this._pickDefaultShopSelection(tab);
         this.sound.playUIClick();
       }, 'shop');
     }
@@ -267,16 +283,43 @@ export class Game {
     }, 'shop');
   }
 
+  _getShopOfferIds(tab = this.shopTab) {
+    return tab === 'weapons' ? this.weaponOrder : Object.keys(ITEMS);
+  }
+
+  _pickDefaultShopSelection(tab) {
+    const ids = this._getShopOfferIds(tab);
+    if (ids.length === 0) return null;
+    return ids.find(id => !this._isShopOfferUnlocked(id)) ?? ids[0];
+  }
+
+  _isShopOfferUnlocked(offerId) {
+    if (WEAPONS[offerId]) return this.isWeaponUnlocked(offerId);
+    return this.isItemUnlocked(offerId);
+  }
+
+  _getShopOfferCost(offerId) {
+    if (WEAPONS[offerId]) return WEAPON_UNLOCK_COSTS[offerId] ?? 0;
+    return UNLOCK_COSTS[offerId] ?? 0;
+  }
+
   /** Купить выбранную в магазине разблокировку за металлолом. */
   _buySelectedUnlock() {
-    const itemId = this.shopSelectedItem;
-    if (!itemId || !ITEMS[itemId] || this.isItemUnlocked(itemId)) return false;
+    const offerId = this.shopSelectedItem;
+    if (!offerId || this._isShopOfferUnlocked(offerId)) return false;
 
-    const cost = UNLOCK_COSTS[itemId] ?? 0;
+    const isWeapon = !!WEAPONS[offerId];
+    if (!isWeapon && !ITEMS[offerId]) return false;
+
+    const cost = this._getShopOfferCost(offerId);
     if (cost <= 0 || this.totalScrap < cost) return false;
 
     this.totalScrap -= cost;
-    this.unlockedItems.add(itemId);
+    if (isWeapon) {
+      this.unlockedWeapons.add(offerId);
+    } else {
+      this.unlockedItems.add(offerId);
+    }
     this._persistProgress();
     this.sound.playUnlock();
     return true;
@@ -478,10 +521,15 @@ export class Game {
     return this.unlockedItems.has(itemId);
   }
 
+  isWeaponUnlocked(weaponKey) {
+    return this.unlockedWeapons.has(weaponKey);
+  }
+
   _persistProgress() {
     this.saveSystem.save({
       totalScrap: this.totalScrap,
       unlockedItems: [...this.unlockedItems],
+      unlockedWeapons: [...this.unlockedWeapons],
       selectedHull: this.selectedHullId,
     });
   }
@@ -1021,6 +1069,7 @@ export class Game {
 
   switchWeapon(key) {
     if (!this.weapons[key]) return false;
+    if (!this.isWeaponUnlocked(key)) return false;
     if (key === this.currentWeaponKey) return false;
 
     const prev = this.weapons[this.currentWeaponKey];
@@ -1036,8 +1085,11 @@ export class Game {
 
   cycleWeapon() {
     const idx = this.weaponOrder.indexOf(this.currentWeaponKey);
-    const next = this.weaponOrder[(idx + 1) % this.weaponOrder.length];
-    return this.switchWeapon(next);
+    for (let step = 1; step <= this.weaponOrder.length; step++) {
+      const next = this.weaponOrder[(idx + step) % this.weaponOrder.length];
+      if (this.isWeaponUnlocked(next)) return this.switchWeapon(next);
+    }
+    return false;
   }
 
   raf(now) {
@@ -1526,7 +1578,9 @@ export class Game {
     for (const w of Object.values(this.weapons)) {
       w.reset();
     }
-    this.currentWeaponKey = 'machineGun';
+    this.currentWeaponKey = this.isWeaponUnlocked('machineGun')
+      ? 'machineGun'
+      : (this.weaponOrder.find(key => this.isWeaponUnlocked(key)) ?? 'machineGun');
 
     this.waveManager.reset();
   }

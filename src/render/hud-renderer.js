@@ -334,28 +334,37 @@ export class HudRenderer {
     for (let i = 0; i < g.weaponOrder.length; i++) {
       const key = g.weaponOrder[i];
       const w = g.weapons[key];
-      const isActive = key === g.currentWeaponKey;
+      const unlocked = g.isWeaponUnlocked(key);
+      const isActive = unlocked && key === g.currentWeaponKey;
       const r = getWeaponSlotRect(i);
       const { x, y, w: slotW, h: slotH } = r;
 
-      ctx.fillStyle = isActive ? 'rgba(30, 25, 15, 0.85)' : 'rgba(0, 0, 0, 0.65)';
+      ctx.fillStyle = !unlocked
+        ? 'rgba(0, 0, 0, 0.45)'
+        : isActive
+          ? 'rgba(30, 25, 15, 0.85)'
+          : 'rgba(0, 0, 0, 0.65)';
       ctx.fillRect(x, y, slotW, slotH);
 
-      ctx.strokeStyle = isActive ? '#e8b44a' : '#3d4653';
+      ctx.strokeStyle = !unlocked ? '#2a2f38' : isActive ? '#e8b44a' : '#3d4653';
       ctx.lineWidth = isActive ? 1.5 : 1;
       ctx.strokeRect(x - 0.5, y - 0.5, slotW + 1, slotH + 1);
 
       ctx.textAlign = 'left';
       ctx.font = 'bold 8px monospace';
-      ctx.fillStyle = isActive ? '#e8b44a' : '#5a5f6a';
+      ctx.fillStyle = !unlocked ? '#3d4350' : isActive ? '#e8b44a' : '#5a5f6a';
       ctx.fillText(`${i + 1}`, x + 3, y + 3);
 
       ctx.font = '7px monospace';
-      ctx.fillStyle = isActive ? '#fff6d0' : '#8a90a0';
+      ctx.fillStyle = !unlocked ? '#4a5160' : isActive ? '#fff6d0' : '#8a90a0';
       ctx.fillText(w.name.slice(0, 10), x + 12, y + 3);
 
       ctx.textAlign = 'right';
-      if (w.reloading) {
+      if (!unlocked) {
+        ctx.font = 'bold 6px monospace';
+        ctx.fillStyle = '#5a5f6a';
+        ctx.fillText('ЗАКРЫТО', x + slotW - 3, y + 13);
+      } else if (w.reloading) {
         ctx.fillStyle = '#e8b44a';
         ctx.fillText('RLD', x + slotW - 3, y + 13);
 

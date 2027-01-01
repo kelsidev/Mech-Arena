@@ -3,6 +3,7 @@ import { CONFIG } from './config.js';
 export const WEAPONS = {
   machineGun: {
     name: 'Machine Gun',
+    desc: 'Надёжный пулемёт: ровный урон и большая дальность.',
     fireRate: 10,
     damage: 5,
     bulletSpeed: 420,
@@ -18,6 +19,7 @@ export const WEAPONS = {
   // Тяжёлый пулемёт — высокий темп, большой барабан, долгая перезарядка
   heavyMG: {
     name: 'Пулемёт',
+    desc: 'Тяжёлый пулемёт: высокий темп и барабан на 100 патронов.',
     fireRate: 15,
     damage: 5,
     bulletSpeed: 380,
@@ -33,6 +35,7 @@ export const WEAPONS = {
   // Дробовик — залп из 8 дробин, широкий конус, короткая дальность
   shotgun: {
     name: 'Дробовик',
+    desc: 'Залп дроби в упор: 8 дробин, широкий конус, малая дальность.',
     fireRate: 1.6,
     damage: 5,
     bulletSpeed: 380,
@@ -48,6 +51,7 @@ export const WEAPONS = {
   // Лазер — пробивает противников насквозь, оставляет светящийся след
   laser: {
     name: 'Laser',
+    desc: 'Лазер: пробивает противников насквозь.',
     fireRate: 6,
     damage: 14,
     bulletSpeed: 600,
@@ -65,6 +69,7 @@ export const WEAPONS = {
   // Ракетница — медленный снаряд, взрывается при попадании (прямой урон + AoE).
   rocketLauncher: {
     name: 'Rocket Launcher',
+    desc: 'Ракетница: медленные снаряды с уроном по области.',
     fireRate: 1.5,
     damage: 25,               // прямой урон по цели попадания
     bulletSpeed: 260,
@@ -81,3 +86,18 @@ export const WEAPONS = {
     explosionDamage: 35,      // урон всем в радиусе (включая цель попадания)
   },
 };
+
+// === Магазин разблокировок оружия ===
+// Стоимость разблокировки в металлоломе. Оружие, отсутствующее в списке,
+// доступно с начала игры (DEFAULT_UNLOCKED_WEAPONS).
+export const WEAPON_UNLOCK_COSTS = {
+  heavyMG:        45,
+  shotgun:        55,
+  laser:          70,
+  rocketLauncher: 85,
+};
+
+// Стартовый набор оружия: всё, для чего нет цены разблокировки.
+export const DEFAULT_UNLOCKED_WEAPONS = Object.freeze(
+  Object.keys(WEAPONS).filter(id => !(id in WEAPON_UNLOCK_COSTS))
+);

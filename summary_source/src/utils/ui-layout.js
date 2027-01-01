@@ -192,16 +192,33 @@ export const SHOP_LAYOUT = {
   detailsPanel: { x: 12,  y: 192, w: 334, h: 62  },
   buyButton:    { x: 354, y: 192, w: 114, h: 28  },
   backButton:   { x: 354, y: 226, w: 114, h: 28  },
+  tabs: {
+    startX: 18,
+    y: 36,
+    w: 96,
+    h: 12,
+    gap: 4,
+  },
   offers: {
     startX: 18,
-    startY: 48,
+    startY: 52,
     cols: 7,
     cellW: 60,
-    cellH: 41,
+    cellH: 39,
     gapX: 4,
-    gapY: 4,
+    gapY: 3,
   },
 };
+
+export function getShopTabRect(index) {
+  const { startX, y, w, h, gap } = SHOP_LAYOUT.tabs;
+  return {
+    x: startX + index * (w + gap),
+    y,
+    w,
+    h,
+  };
+}
 
 export function getShopOfferRect(index) {
   const { startX, startY, cols, cellW, cellH, gapX, gapY } = SHOP_LAYOUT.offers;
