@@ -3,13 +3,32 @@
 
 import { CONFIG } from '../config/config.js';
 
+// Общая геометрия верхних HUD-панелей (base-единицы).
+// Левая колонка — статус игрока и снаряжение, правая — статы оружия
+// и инвентарь. Центр сверху оставлен под волну и босса.
+export const HUD_LAYOUT = {
+  status: {
+    x: 6,
+    y: 6,
+    w: 120,
+    hpH: 12,
+    shieldY: 19,
+    shieldH: 3,
+    scrapY: 24,
+    scrapH: 12,
+  },
+  waveInfo: { y: 6, h: 14 },
+  bossBar: { y: 24, w: 184, h: 18 },
+  statsPanel: { x: 338, y: 6, w: 136, headerH: 12 },
+};
+
 export const WEAPON_BAR = {
   slotW: 58,
   slotH: 22,
   gap: 2,
   startX: 6,
-  startY: 56,
-  // Панель статов оружия начинается на x = 334, оставляем зазор.
+  startY: 42,
+  // Панель статов оружия начинается на x = 338, оставляем зазор.
   maxRight: 330,
 };
 
@@ -32,8 +51,8 @@ export function getWeaponSlotRect(index, count = 5) {
 
 // Карточки выбора улучшения (между волнами).
 export const CHOICE_BAR = {
-  cardW: 88,
-  cardH: 90,
+  cardW: 104,
+  cardH: 118,
   gap: 6,
 };
 
@@ -55,11 +74,11 @@ export function getChoiceRect(index, count = 3) {
 // Слоты: основное оружие, доп. оружие, броня, двигатель, вспом. модуль.
 export const EQUIPMENT_PANEL = {
   cols: 2,
-  slotW: 46,
-  slotH: 16,
+  slotW: 58,
+  slotH: 18,
   gap: 2,
   startX: 6,
-  startY: 84,
+  startY: 70,
 };
 
 export function getEquipSlotRect(index) {
@@ -75,14 +94,15 @@ export function getEquipSlotRect(index) {
 }
 
 // Сетка инвентаря (справа, под панелью статов оружия).
+// Ширина панели совпадает с панелью статов оружия (136 base-px).
 export const INVENTORY_GRID = {
-  cellW: 22,
+  cellW: 32,
   cellH: 22,
-  cols: 6,
+  cols: 4,
   padY: 108,
   padRight: 6,
   innerPad: 2,
-  maxCells: 18,
+  maxCells: 20,
 };
 
 export function getInventoryCellRect(index) {
@@ -102,7 +122,7 @@ export function getInventoryCellRect(index) {
 export const MINE_PANEL = {
   iconSize: 12,
   gap: 3,
-  y: CONFIG.baseHeight - 18,   // нижний край — 264 (при baseHeight=270)
+  y: CONFIG.baseHeight - 20,   // нижний край иконок — 262 (при baseHeight=270)
 };
 
 export function getMineSlotRect(index) {
@@ -115,6 +135,23 @@ export function getMineSlotRect(index) {
     y,
     w: iconSize,
     h: iconSize,
+  };
+}
+
+/**
+ * Увеличенная область нажатия для панели мин (включая метку клавиши
+ * и полосу восстановления) — удобно ставить мину касанием на мобильном.
+ */
+export function getMineButtonRect() {
+  const total = CONFIG.mineCount;
+  const { iconSize, gap, y } = MINE_PANEL;
+  const totalW = total * iconSize + Math.max(0, total - 1) * gap;
+  const startX = (CONFIG.baseWidth - totalW) / 2;
+  return {
+    x: startX - 18,
+    y: y - 6,
+    w: totalW + 24,
+    h: iconSize + 12,
   };
 }
 

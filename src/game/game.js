@@ -9,6 +9,7 @@ import {
   getChoiceRect,
   getEquipSlotRect,
   getInventoryCellRect,
+  getMineButtonRect,
   getGarageSlotRect,
   getGarageCatalogRect,
   getGarageHullRect,
@@ -105,6 +106,7 @@ export class Game {
     this._recomputeStats();
     this._registerChoiceButtons();
     this._registerEquipmentButtons();
+    this._registerMineButton();
 
     this.bullets = [];
     this.muzzleFlash = 0;
@@ -941,6 +943,16 @@ export class Game {
 
     const res = this.equipmentSystem.equip(itemId, targetKey);
     if (res.ok) this._recomputeStats();
+  }
+
+  /** Тап по панели мин внизу экрана — установить мину (дубль клавиши F). */
+  _registerMineButton() {
+    const r = getMineButtonRect();
+    this.input.addUIButton(r.x, r.y, r.w, r.h, () => {
+      if (this.state !== 'playing' || this.pendingChoice) return;
+      if (this.player.isDead) return;
+      this._placeMine();
+    });
   }
 
   /**

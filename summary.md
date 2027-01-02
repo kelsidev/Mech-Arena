@@ -1,6 +1,6 @@
 # Контекст проекта `Mech Arena`
 
-_Сгенерировано: 2027-01-01 19:41:39_
+_Сгенерировано: 2027-01-02 09:10:13_
 _Корневая папка: `D:\Новая папка\gamedev\Mech Arena`_
 
 > Описания файлов приблизительные и предназначены для предварительного выбора модулей. Это не замена чтению исходного кода.
@@ -43,7 +43,7 @@ Mech Arena/
 │   │   ├── particle.js (1.3 KB)
 │   │   └── shockwave.js (727.0 B)
 │   ├── game/
-│   │   ├── game.js (63.1 KB)
+│   │   ├── game.js (63.5 KB)
 │   │   ├── spawn-manager.js (15.7 KB)
 │   │   └── wave-manager.js (10.4 KB)
 │   ├── input/
@@ -51,7 +51,7 @@ Mech Arena/
 │   ├── render/
 │   │   ├── arena-renderer.js (17.1 KB)
 │   │   ├── garage-renderer.js (24.7 KB)
-│   │   ├── hud-renderer.js (25.0 KB)
+│   │   ├── hud-renderer.js (29.8 KB)
 │   │   ├── menu-renderer.js (13.8 KB)
 │   │   ├── results-renderer.js (10.0 KB)
 │   │   ├── screen-manager.js (2.6 KB)
@@ -64,7 +64,7 @@ Mech Arena/
 │   │   └── save-system.js (5.2 KB)
 │   ├── utils/
 │   │   ├── math.js (272.0 B)
-│   │   └── ui-layout.js (7.6 KB)
+│   │   └── ui-layout.js (8.9 KB)
 │   └── main.js (1.5 KB)
 ├── summary_source/
 │   ├── .obsidian/
@@ -97,7 +97,7 @@ Mech Arena/
 │   │   │   ├── particle.js (1.3 KB)
 │   │   │   └── shockwave.js (727.0 B)
 │   │   ├── game/
-│   │   │   ├── game.js (63.1 KB)
+│   │   │   ├── game.js (63.5 KB)
 │   │   │   ├── spawn-manager.js (15.7 KB)
 │   │   │   └── wave-manager.js (10.4 KB)
 │   │   ├── input/
@@ -105,7 +105,7 @@ Mech Arena/
 │   │   ├── render/
 │   │   │   ├── arena-renderer.js (17.1 KB)
 │   │   │   ├── garage-renderer.js (24.7 KB)
-│   │   │   ├── hud-renderer.js (25.0 KB)
+│   │   │   ├── hud-renderer.js (29.8 KB)
 │   │   │   ├── menu-renderer.js (13.8 KB)
 │   │   │   ├── results-renderer.js (10.0 KB)
 │   │   │   ├── screen-manager.js (2.6 KB)
@@ -118,7 +118,7 @@ Mech Arena/
 │   │   │   └── save-system.js (5.2 KB)
 │   │   ├── utils/
 │   │   │   ├── math.js (272.0 B)
-│   │   │   └── ui-layout.js (7.6 KB)
+│   │   │   └── ui-layout.js (8.9 KB)
 │   │   └── main.js (1.5 KB)
 │   ├── index.html (1.0 KB)
 │   ├── make_summary.py (23.8 KB)
@@ -284,7 +284,7 @@ Mech Arena/
 ### `src/game/game.js`
 - **Назначение:** Игровая логика или управление игровым процессом.
 - **Основание:** эвристика по имени и расположению
-- **Размер:** 63.1 KB; строк: 1980
+- **Размер:** 63.5 KB; строк: 1992
 - **Обнаруженные функции/классы:** `Game`
 - **Локальные зависимости:** `src/config/config.js`, `src/config/weapons.js`, `src/config/items.js`, `src/config/hulls.js`, `src/config/arenas.js`, `src/utils/math.js`, `src/utils/ui-layout.js`, `src/entities/player.js`, `src/entities/weapon.js`, `src/entities/item-pickup.js`, `src/entities/mine.js`, `src/fx/effects-manager.js`, `src/render/arena-renderer.js`, `src/render/hud-renderer.js`, `src/render/menu-renderer.js`, `src/render/garage-renderer.js`, `src/render/shop-renderer.js`, `src/render/results-renderer.js`, `src/game/spawn-manager.js`, `src/game/wave-manager.js`, `src/systems/modifier-system.js`, `src/systems/item-system.js`, `src/systems/parts-pool.js`, `src/systems/equipment-system.js`
 
@@ -333,7 +333,7 @@ Mech Arena/
 ### `src/render/hud-renderer.js`
 - **Назначение:** Отрисовка сцены или графических объектов.
 - **Основание:** эвристика по имени и расположению
-- **Размер:** 25.0 KB; строк: 769
+- **Размер:** 29.8 KB; строк: 950
 - **Обнаруженные функции/классы:** `HudRenderer`
 - **Локальные зависимости:** `src/config/config.js`, `src/config/items.js`, `src/utils/ui-layout.js`, `src/game/wave-manager.js`
 
@@ -408,8 +408,8 @@ Mech Arena/
 ### `src/utils/ui-layout.js`
 - **Назначение:** Геометрия HUD-элементов в base-единицах. Одна точка правды для рендера (HudRenderer) и hit-теста (Game).
 - **Основание:** комментарий в начале файла
-- **Размер:** 7.6 KB; строк: 268
-- **Обнаруженные функции/классы:** `getWeaponSlotRect`, `getChoiceRect`, `getEquipSlotRect`, `getInventoryCellRect`, `getMineSlotRect`, `getGarageSlotRect`, `getGarageCatalogRect`, `getGarageHullRect`, `getGarageArenaRect`, `getShopTabRect`, `getShopOfferRect`, `WEAPON_BAR`, `CHOICE_BAR`, `EQUIPMENT_PANEL`, `INVENTORY_GRID`, `MINE_PANEL`, `MENU_LAYOUT`, `GARAGE_LAYOUT`
+- **Размер:** 8.9 KB; строк: 305
+- **Обнаруженные функции/классы:** `getWeaponSlotRect`, `getChoiceRect`, `getEquipSlotRect`, `getInventoryCellRect`, `getMineSlotRect`, `getMineButtonRect`, `getGarageSlotRect`, `getGarageCatalogRect`, `getGarageHullRect`, `getGarageArenaRect`, `getShopTabRect`, `getShopOfferRect`, `HUD_LAYOUT`, `WEAPON_BAR`, `CHOICE_BAR`, `EQUIPMENT_PANEL`, `INVENTORY_GRID`, `MINE_PANEL`
 - **Локальные зависимости:** `src/config/config.js`
 
 ### `style.css`
@@ -446,14 +446,14 @@ Mech Arena/
 | `src/fx/effects-manager.js` | 10.5 KB | 358 | `200c52d68e10` |
 | `src/fx/particle.js` | 1.3 KB | 50 | `3a868287d96a` |
 | `src/fx/shockwave.js` | 727.0 B | 28 | `67ee7e7e1a65` |
-| `src/game/game.js` | 63.1 KB | 1980 | `5ab7cd5531f4` |
+| `src/game/game.js` | 63.5 KB | 1992 | `843fe6a87d90` |
 | `src/game/spawn-manager.js` | 15.7 KB | 361 | `75ee3db0b246` |
 | `src/game/wave-manager.js` | 10.4 KB | 249 | `c93fd579aedd` |
 | `src/input/input-manager.js` | 5.9 KB | 201 | `6a2e1c38177c` |
 | `src/main.js` | 1.5 KB | 44 | `53f8546a0d10` |
 | `src/render/arena-renderer.js` | 17.1 KB | 494 | `2582bc7d8fd6` |
 | `src/render/garage-renderer.js` | 24.7 KB | 822 | `030d5792ec2e` |
-| `src/render/hud-renderer.js` | 25.0 KB | 769 | `8e274af2c40d` |
+| `src/render/hud-renderer.js` | 29.8 KB | 950 | `a09e225f9821` |
 | `src/render/menu-renderer.js` | 13.8 KB | 450 | `8ff9eb035924` |
 | `src/render/results-renderer.js` | 10.0 KB | 323 | `79b1a6e1672d` |
 | `src/render/screen-manager.js` | 2.6 KB | 75 | `1c6eab4df159` |
@@ -464,14 +464,14 @@ Mech Arena/
 | `src/systems/parts-pool.js` | 4.7 KB | 112 | `04391aab7b03` |
 | `src/systems/save-system.js` | 5.2 KB | 163 | `d9b2ee50e0e0` |
 | `src/utils/math.js` | 272.0 B | 8 | `2b10d2cb189d` |
-| `src/utils/ui-layout.js` | 7.6 KB | 268 | `be47b43e5f83` |
+| `src/utils/ui-layout.js` | 8.9 KB | 305 | `b030e20e9ccc` |
 | `style.css` | 1.3 KB | 68 | `93a96f7bc190` |
 
 ## 5. Снимок исходников
 
 - Папка со снимком: `D:\Новая папка\gamedev\Mech Arena\summary_source`
 - Успешно скопировано файлов: **43 из 43**
-- Общий размер снимка: **434.7 KB**
+- Общий размер снимка: **441.2 KB**
 - Исходники копируются без программного обрезания.
 
 ## 6. Инструкция для AI-ассистента
