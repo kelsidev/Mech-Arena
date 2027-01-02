@@ -117,7 +117,7 @@ export class MenuRenderer {
 
   _drawMechs(ctx) {
     const t = this.game.menuTime;
-    const bob = Math.sin(t * 1.8) > 0.5 ? 1 : 0;
+    const bob = Math.round(Math.sin(t * 2.4));
     const leftX = 88;
     const rightX = 392;
     const centerY = 160;

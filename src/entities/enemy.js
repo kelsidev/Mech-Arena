@@ -1006,6 +1006,10 @@ export class Enemy {
       ? (typeDef.enragedAccentColor ?? typeDef.accentColor)
       : typeDef.accentColor;
 
+    // Мигание оптики в покое: короткое «прищуривание» раз в ~2.8 с.
+    // У боссов своя пульсация ядра/сенсора, поэтому им мигание не нужно.
+    const eyeBlink = !typeDef.isBoss && (this._blinkPhase % 2.8) > 2.66;
+
     // Bomber: во время горения фитиля корпус мигает — предупреждение
     // о скором взрыве (в дополнение к кольцам зоны поражения).
     const bomberBlinkOn = this.type === 'bomber' && this._fuseTimer > 0 &&
@@ -1204,11 +1208,38 @@ export class Enemy {
       }
     }
 
+    // Тень остаётся на земле, тело смещается относительно неё.
     ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
     ctx.fillRect(x - half + 2, baseY - half + 2, this.size, this.size);
 
-    const bob = this.moving ? Math.round(Math.sin(this.bobPhase) * 1) : 0;
-    const y = baseY + bob;
+    // Шаг: амплитуда покачивания растёт с размером тела (1px → 2px).
+    const bobAmp = Math.max(1, Math.min(2, Math.round(this.size / 12)));
+    const bob = this.moving ? Math.round(Math.sin(this.bobPhase) * bobAmp) : 0;
+
+    // Замах атак: корпус мелко дрожит, пока копится удар/рывок/залп.
+    const windingUp =
+      this._slamWindup > 0 ||
+      this._volleyWindup > 0 ||
+      this._barrageWindup > 0 ||
+      this._fuseTimer > 0 ||
+      this._aimTimer > 0 ||
+      this._chargeState === 'windup';
+    const shakeX = windingUp ? Math.round(Math.sin(this._blinkPhase * 46)) : 0;
+    const shakeY = windingUp ? Math.round(Math.cos(this._blinkPhase * 46)) : 0;
+
+    // Charger в рывке чуть вытягивается вперёд по направлению движения.
+    let dashX = 0;
+    let dashY = 0;
+    if (this.type === 'charger' && this._chargeState === 'dash') {
+      const lean = Math.max(1, Math.round(this.size * 0.11));
+      dashX = Math.round(this._chargeDirX * lean);
+      dashY = Math.round(this._chargeDirY * lean);
+    }
+
+    ctx.save();
+    ctx.translate(shakeX + dashX, bob + shakeY + dashY);
+
+    const y = baseY;
 
     const flashed = this.hitFlash > 0 || bomberBlinkOn;
 
@@ -1361,17 +1392,18 @@ export class Enemy {
       ctx.fillStyle = flashed ? '#ffffff' : accentColor;
       ctx.fillRect(bx - 2, by - 2, 4, 4);
 
-      ctx.fillStyle = typeDef.eyeColor;
+      ctx.fillStyle = eyeBlink ? accentColor : typeDef.eyeColor;
       ctx.fillRect(bx - 1, by - 1, 2, 2);
     } else {
       ctx.fillStyle = accentColor;
       ctx.fillRect(x + c.x - 2, y + c.y - 2, 4, 4);
 
-      ctx.fillStyle = typeDef.eyeColor;
+      ctx.fillStyle = eyeBlink ? accentColor : typeDef.eyeColor;
       ctx.fillRect(x + c.x - 1, y + c.y - 1, 2, 2);
     }
 
     this._renderHealthBar(ctx, x, y - half - 5);
+    ctx.restore();
   }
 
   /**

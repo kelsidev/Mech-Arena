@@ -172,6 +172,7 @@ export class Game {
     this._registerShopButtons();
     this._registerResultsButtons();
     this.input.setActiveUIGroup('menu');
+    this.sound.setMusicMode('menu');
 
     this.lastTime = performance.now();
     this.raf = this.raf.bind(this);
@@ -526,6 +527,7 @@ export class Game {
     this.resultsTimer = 0;
     this.state = 'results';
     this.input.setActiveUIGroup('results');
+    this.sound.setMusicMode('off');
   }
 
   _updateResults(dt) {
@@ -556,6 +558,7 @@ export class Game {
     this.input.setActiveUIGroup('garage');
     this._refreshGaragePreview();
     this.sound.playUIClick();
+    this.sound.setMusicMode('menu');
   }
 
   _registerGarageButtons() {
@@ -695,10 +698,12 @@ export class Game {
     this.player.shield = this.player.shieldMax;
     this.player.angle = 0;
     this.player.facing8 = 0;
+    this.player.resetAnimation();
   }
 
   _updateGarage(dt) {
     this.menuTime += dt;
+    this.player.updateAnimation(dt);
     this.player.droneAngle += dt * CONFIG.repairDroneOrbitSpeed;
     if (this.player.droneAngle > Math.PI * 2) {
       this.player.droneAngle -= Math.PI * 2;
@@ -728,11 +733,13 @@ export class Game {
     this.menuPanel = 'main';
     this.menuFocus = 0;
     this.input.setActiveUIGroup('game');
+    this.sound.setMusicMode('battle');
     this.restartRun();
   }
 
   _updateMenu(dt) {
     this.menuTime += dt;
+    this.player.updateAnimation(dt);
 
     if (this.menuPanel === 'controls') {
       if (
@@ -1168,6 +1175,7 @@ export class Game {
     this.input.setActiveUIGroup('garage');
     this._refreshGaragePreview();
     this.sound.playUIClick();
+    this.sound.setMusicMode('menu');
   }
 
   _updatePause() {
@@ -1766,6 +1774,7 @@ export class Game {
 
     if (fired) {
       this.muzzleFlash = 0.07;
+      this.player.triggerRecoil();
 
       const a = this.player.angle;
       const dist = w.muzzleOffset;

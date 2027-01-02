@@ -2,6 +2,9 @@ import { CONFIG, CANNON_OFFSETS } from '../config/config.js';
 import { HULLS, DEFAULT_HULL_ID } from '../config/hulls.js';
 import { clamp, angle8 } from '../utils/math.js';
 
+// Длительность анимации отдачи пушки после выстрела (сек).
+const RECOIL_TIME = 0.12;
+
 export class Player {
   constructor(x, y) {
     this.x = x;
@@ -36,6 +39,13 @@ export class Player {
     // Анимация орбиты дронов.
     this.droneAngle = 0;
 
+    // Анимация корпуса: время жизни (мигание оптики, пульс щита),
+    // шаг (покачивание при движении) и отдача пушки после выстрела.
+    this.animTime = 0;
+    this.moving = false;
+    this.walkPhase = 0;
+    this.recoil = 0;
+
     this.angle = 0;
     this.facing8 = 0;
     this.aimAngle = null;
@@ -47,6 +57,24 @@ export class Player {
 
   setAimAngle(angle) {
     this.aimAngle = angle;
+  }
+
+  /** Запустить отдачу пушки (вызывается из Game при выстреле). */
+  triggerRecoil() {
+    this.recoil = RECOIL_TIME;
+  }
+
+  /** Продвинуть только визуальные таймеры (меню, гараж). */
+  updateAnimation(dt) {
+    this.animTime += dt;
+    if (this.recoil > 0) this.recoil = Math.max(0, this.recoil - dt);
+  }
+
+  /** Сбросить позу (шаг/отдачу) — например, для превью в гараже. */
+  resetAnimation() {
+    this.moving = false;
+    this.walkPhase = 0;
+    this.recoil = 0;
   }
 
   /** Применить итоговые статы (из ModifierSystem). Сохраняет runtime. */
@@ -138,20 +166,26 @@ export class Player {
     this.shield = 0;
     this.hitFlash = 0;
     this.invulnerable = false;
+    this.resetAnimation();
   }
 
   update(dt, input, world) {
     if (this.hitFlash > 0) {
       this.hitFlash = Math.max(0, this.hitFlash - dt);
     }
+    this.updateAnimation(dt);
 
-    if (this.isDead) return;
+    if (this.isDead) {
+      this.moving = false;
+      return;
+    }
 
     // Вращение дронов вокруг игрока (визуал, не зависит от движения).
     this.droneAngle += dt * CONFIG.repairDroneOrbitSpeed;
     if (this.droneAngle > Math.PI * 2) this.droneAngle -= Math.PI * 2;
 
     const move = input.getMoveVector();
+    this.moving = move.magnitude > 0;
 
     if (move.magnitude > 0) {
       this.x += move.x * this.speed * move.magnitude * dt;
@@ -160,6 +194,14 @@ export class Player {
       if (this.aimAngle === null) {
         this.angle = Math.atan2(move.y, move.x);
       }
+    }
+
+    // Фаза шага: покачивание корпуса при движении, сброс в покое.
+    if (this.moving) {
+      this.walkPhase += dt * 14;
+      if (this.walkPhase > Math.PI * 2) this.walkPhase -= Math.PI * 2;
+    } else {
+      this.walkPhase = 0;
     }
 
     if (this.aimAngle !== null) {
@@ -179,22 +221,27 @@ export class Player {
   }
 
   render(ctx) {
-    const x = Math.round(this.x);
-    const y = Math.round(this.y);
+    const baseX = Math.round(this.x);
+    const baseY = Math.round(this.y);
     const half = this.size / 2;
 
     if (this.isDead) {
       ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-      ctx.fillRect(x - half + 2, y - half + 2, this.size, this.size);
+      ctx.fillRect(baseX - half + 2, baseY - half + 2, this.size, this.size);
       ctx.fillStyle = '#2a2a2a';
-      ctx.fillRect(x - half, y - half, this.size, this.size);
+      ctx.fillRect(baseX - half, baseY - half, this.size, this.size);
       ctx.fillStyle = '#3a1414';
-      ctx.fillRect(x - half + 1, y - half + 1, this.size - 2, this.size - 2);
+      ctx.fillRect(baseX - half + 1, baseY - half + 1, this.size - 2, this.size - 2);
       return;
     }
 
+    // Шаг: корпус покачивается на 1px, тень остаётся на земле.
+    const bob = this.moving ? Math.round(Math.sin(this.walkPhase)) : 0;
+    const x = baseX;
+    const y = baseY + bob;
+
     ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-    ctx.fillRect(x - half + 2, y - half + 2, this.size, this.size);
+    ctx.fillRect(baseX - half + 2, baseY - half + 2, this.size, this.size);
 
     const flashed = this.hitFlash > 0;
     const hull = HULLS[this.hullId] ?? HULLS[DEFAULT_HULL_ID];
@@ -206,16 +253,30 @@ export class Player {
     ctx.fillStyle = flashed ? '#d24a4a' : colors.inner;
     ctx.fillRect(x - half + 1, y - half + 1, this.size - 2, this.size - 2);
 
+    // Пушка: отдача после выстрела смещает её к центру корпуса.
     const c = CANNON_OFFSETS[this.facing8];
+    let cannonX = c.x;
+    let cannonY = c.y;
+    if (this.recoil > 0) {
+      const len = Math.hypot(c.x, c.y) || 1;
+      const shift = (this.recoil / RECOIL_TIME) * 2;
+      cannonX = Math.round(c.x - (c.x / len) * shift);
+      cannonY = Math.round(c.y - (c.y / len) * shift);
+    }
+
     ctx.fillStyle = colors.accent;
-    ctx.fillRect(x + c.x - 2, y + c.y - 2, 4, 4);
+    ctx.fillRect(x + cannonX - 2, y + cannonY - 2, 4, 4);
 
-    ctx.fillStyle = flashed ? '#ffcccc' : colors.eye;
-    ctx.fillRect(x + c.x - 1, y + c.y - 1, 2, 2);
+    // В покое оптика периодически «мигает» (короткое прищуривание
+    // примерно раз в 3 секунды) — робот не выглядит застывшим.
+    const idleBlink = !this.moving && (this.animTime % 3) > 2.82;
+    ctx.fillStyle = flashed ? '#ffcccc' : (idleBlink ? colors.accent : colors.eye);
+    ctx.fillRect(x + cannonX - 1, y + cannonY - 1, 2, 2);
 
-    // Индикатор щита — синяя рамка вокруг корпуса.
+    // Индикатор щита — пульсирующая синяя рамка вокруг корпуса.
     if (this.shield > 0) {
-      ctx.strokeStyle = 'rgba(74, 157, 232, 0.8)';
+      const alpha = (0.62 + 0.22 * Math.sin(this.animTime * 6)).toFixed(3);
+      ctx.strokeStyle = `rgba(74, 157, 232, ${alpha})`;
       ctx.lineWidth = 1;
       ctx.strokeRect(x - half - 3 + 0.5, y - half - 3 + 0.5, this.size + 6 - 1, this.size + 6 - 1);
     }

@@ -698,10 +698,12 @@ export class Game {
     this.player.shield = this.player.shieldMax;
     this.player.angle = 0;
     this.player.facing8 = 0;
+    this.player.resetAnimation();
   }
 
   _updateGarage(dt) {
     this.menuTime += dt;
+    this.player.updateAnimation(dt);
     this.player.droneAngle += dt * CONFIG.repairDroneOrbitSpeed;
     if (this.player.droneAngle > Math.PI * 2) {
       this.player.droneAngle -= Math.PI * 2;
@@ -737,6 +739,7 @@ export class Game {
 
   _updateMenu(dt) {
     this.menuTime += dt;
+    this.player.updateAnimation(dt);
 
     if (this.menuPanel === 'controls') {
       if (
@@ -1771,6 +1774,7 @@ export class Game {
 
     if (fired) {
       this.muzzleFlash = 0.07;
+      this.player.triggerRecoil();
 
       const a = this.player.angle;
       const dist = w.muzzleOffset;

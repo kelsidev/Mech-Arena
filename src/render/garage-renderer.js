@@ -274,7 +274,7 @@ export class GarageRenderer {
     const cx = Math.round(p.x + p.w / 2);
     const cy = p.y + 62;
     const t = g.menuTime;
-    const bob = Math.sin(t * 1.8) > 0.5 ? 1 : 0;
+    const bob = Math.round(Math.sin(t * 2.2));
 
     this._drawPanel(ctx, p);
 
