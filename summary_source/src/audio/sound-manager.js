@@ -1,9 +1,13 @@
+import { CONFIG } from '../config/config.js';
+
 export class SoundManager {
   constructor() {
     this.ctx = null;
     this.masterGain = null;
     this.initialized = false;
     this.enabled = true;
+    this.volume = CONFIG.soundVolume;
+    this.muted = CONFIG.soundMuted;
     this.noiseBuffer = null;
 
     const unlock = () => this.init();
@@ -18,7 +22,7 @@ export class SoundManager {
       if (!AudioCtx) return;
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = 0.7;
+      this.masterGain.gain.value = this._effectiveGain();
       this.masterGain.connect(this.ctx.destination);
       this.initialized = true;
       this._resume();
@@ -31,6 +35,50 @@ export class SoundManager {
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
+  }
+
+  _effectiveGain() {
+    if (!this.enabled || this.muted) return 0;
+    return this.volume;
+  }
+
+  _applyGain() {
+    if (!this.masterGain) return;
+    const value = this._effectiveGain();
+    if (this.ctx) {
+      this.masterGain.gain.setTargetAtTime(value, this.ctx.currentTime, 0.015);
+    } else {
+      this.masterGain.gain.value = value;
+    }
+  }
+
+  setVolume(value) {
+    const volume = Number(value);
+    if (!Number.isFinite(volume)) return;
+    this.volume = Math.max(0, Math.min(1, volume));
+    this._applyGain();
+  }
+
+  setMuted(muted) {
+    this.muted = !!muted;
+    this._applyGain();
+  }
+
+  toggleMuted() {
+    this.setMuted(!this.muted);
+  }
+
+  applySettings(settings = {}) {
+    if (settings.volume !== undefined) {
+      const volume = Number(settings.volume);
+      if (Number.isFinite(volume)) {
+        this.volume = Math.max(0, Math.min(1, volume));
+      }
+    }
+    if (settings.muted !== undefined) {
+      this.muted = !!settings.muted;
+    }
+    this._applyGain();
   }
 
   _getNoise() {
@@ -88,7 +136,7 @@ export class SoundManager {
   }
 
   playShoot() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.muted || this.volume <= 0) return;
     this.init();
     if (!this.ctx) return;
     this._resume();
@@ -101,7 +149,7 @@ export class SoundManager {
   }
 
   playHit() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.muted || this.volume <= 0) return;
     this.init();
     if (!this.ctx) return;
     this._resume();
@@ -114,7 +162,7 @@ export class SoundManager {
 
   /** Электрический разряд: короткий высокочастотный треск. */
   playZap() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.muted || this.volume <= 0) return;
     this.init();
     if (!this.ctx) return;
     this._resume();
@@ -127,7 +175,7 @@ export class SoundManager {
 
   /** Поджиг фитиля подрывника: короткий нарастающий писк + шипение. */
   playFuse() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.muted || this.volume <= 0) return;
     this.init();
     if (!this.ctx) return;
     this._resume();
@@ -139,7 +187,7 @@ export class SoundManager {
 
   /** Рывок штурмовика-тарана: короткий низкий «вжух». */
   playDash() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.muted || this.volume <= 0) return;
     this.init();
     if (!this.ctx) return;
     this._resume();
@@ -151,7 +199,7 @@ export class SoundManager {
 
   /** Выстрел снайпера: резкий высокочастотный щелчок. */
   playSniperShot() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.muted || this.volume <= 0) return;
     this.init();
     if (!this.ctx) return;
     this._resume();
@@ -162,7 +210,7 @@ export class SoundManager {
   }
 
   playExplosion() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.muted || this.volume <= 0) return;
     this.init();
     if (!this.ctx) return;
     this._resume();
@@ -175,7 +223,7 @@ export class SoundManager {
 
   /** Выброс горячего пара (заводская арена). */
   playSteam() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.muted || this.volume <= 0) return;
     this.init();
     if (!this.ctx) return;
     this._resume();
@@ -186,7 +234,7 @@ export class SoundManager {
   }
 
   playPlayerHit() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.muted || this.volume <= 0) return;
     this.init();
     if (!this.ctx) return;
     this._resume();
@@ -197,7 +245,7 @@ export class SoundManager {
   }
 
   playPlayerDeath() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.muted || this.volume <= 0) return;
     this.init();
     if (!this.ctx) return;
     this._resume();
@@ -211,7 +259,7 @@ export class SoundManager {
 
   /** Короткий щелчок интерфейса (кнопки меню, навигация). */
   playUIClick() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.muted || this.volume <= 0) return;
     this.init();
     if (!this.ctx) return;
     this._resume();
@@ -223,7 +271,7 @@ export class SoundManager {
 
   /** Короткий восходящий сигнал успешной разблокировки в магазине. */
   playUnlock() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.muted || this.volume <= 0) return;
     this.init();
     if (!this.ctx) return;
     this._resume();
@@ -236,7 +284,7 @@ export class SoundManager {
 
   /** Короткая победная фанфара: C5 E5 G5 C6 + финальный подъём. */
   playVictory() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.muted || this.volume <= 0) return;
     this.init();
     if (!this.ctx) return;
     this._resume();

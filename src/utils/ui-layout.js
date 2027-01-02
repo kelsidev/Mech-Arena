@@ -162,9 +162,27 @@ export const MENU_LAYOUT = {
   titleY: 52,
   playButton:     { x: 150, y: 106, w: 180, h: 36 },
   controlsButton: { x: 150, y: 150, w: 180, h: 32 },
+  soundButton:    { x: 150, y: 188, w: 180, h: 32 },
   controlsPanel:  { x: 76,  y: 16,  w: 328, h: 236 },
+  soundPanel:     { x: 76,  y: 16,  w: 328, h: 236 },
   backButton:     { x: 170, y: 204, w: 140, h: 32 },
+  volumeBar:      { x: 111, y: 94,  w: 258, h: 20, segments: 10, gap: 2 },
+  volumeDownButton: { x: 138, y: 122, w: 94, h: 24 },
+  volumeUpButton:   { x: 248, y: 122, w: 94, h: 24 },
+  muteButton:       { x: 150, y: 152, w: 180, h: 30 },
 };
+
+export function getVolumeSegmentRect(index, count = MENU_LAYOUT.volumeBar.segments) {
+  const { x, y, w, h, gap } = MENU_LAYOUT.volumeBar;
+  const segments = Math.max(1, count);
+  const segW = (w - (segments - 1) * gap) / segments;
+  return {
+    x: x + index * (segW + gap),
+    y,
+    w: segW,
+    h,
+  };
+}
 
 // Экран гаража. Одна точка правды для рендера (GarageRenderer) и hit-теста (Game).
 export const GARAGE_LAYOUT = {
@@ -308,8 +326,9 @@ export const RESULTS_LAYOUT = {
 
 // Экран паузы. Одна точка правды для рендера (PauseRenderer) и hit-теста (Game).
 export const PAUSE_LAYOUT = {
-  panel:         { x: 132, y: 28,  w: 216, h: 214 },
-  resumeButton:  { x: 156, y: 124, w: 168, h: 28  },
-  restartButton: { x: 156, y: 158, w: 168, h: 24  },
-  garageButton:  { x: 156, y: 188, w: 168, h: 24  },
+  panel:         { x: 132, y: 16,  w: 216, h: 240 },
+  resumeButton:  { x: 156, y: 116, w: 168, h: 28  },
+  soundButton:   { x: 156, y: 150, w: 168, h: 24  },
+  restartButton: { x: 156, y: 178, w: 168, h: 24  },
+  garageButton:  { x: 156, y: 206, w: 168, h: 24  },
 };

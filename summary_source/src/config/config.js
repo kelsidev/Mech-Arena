@@ -55,6 +55,10 @@ export const CONFIG = {
   // Repair Bot дрон (визуальный спутник вокруг игрока)
   repairDroneOrbitRadius: 18,       // px — радиус орбиты
   repairDroneOrbitSpeed: 1.5,       // рад/с — скорость вращения
+
+  // Звук (значения по умолчанию до загрузки сохранения)
+  soundVolume: 0.7,                 // громкость 0..1
+  soundMuted: false,
 };
 
 // Смещения «пушки» для 8 направлений (используется в Player и Enemy)

@@ -1,5 +1,6 @@
 import { CONFIG } from '../config/config.js';
 import { HUD_LAYOUT, PAUSE_LAYOUT } from '../utils/ui-layout.js';
+import { renderSoundSettingsPanel } from './menu-renderer.js';
 
 /**
  * Отрисовка экрана паузы и кнопки паузы в боевом HUD.
@@ -13,6 +14,12 @@ export class PauseRenderer {
 
   render(ctx) {
     ctx.save();
+
+    if (this.game.pausePanel === 'sound') {
+      renderSoundSettingsPanel(ctx, this.game);
+      ctx.restore();
+      return;
+    }
 
     // Затемнение поверх замороженной сцены боя и HUD.
     ctx.fillStyle = 'rgba(4, 6, 10, 0.78)';
@@ -130,6 +137,7 @@ export class PauseRenderer {
     const cx = CONFIG.baseWidth / 2;
 
     this._drawPrimaryButton(ctx, r.resumeButton, 'ПРОДОЛЖИТЬ');
+    this._drawSecondaryButton(ctx, r.soundButton, 'ЗВУК');
     this._drawSecondaryButton(ctx, r.restartButton, 'НАЧАТЬ ЗАНОВО');
     this._drawSecondaryButton(ctx, r.garageButton, 'В ГАРАЖ');
 

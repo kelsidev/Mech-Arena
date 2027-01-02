@@ -16,6 +16,7 @@ import {
   getGarageArenaRect,
   getShopOfferRect,
   getShopTabRect,
+  getVolumeSegmentRect,
   INVENTORY_GRID,
   MENU_LAYOUT,
   GARAGE_LAYOUT,
@@ -42,7 +43,7 @@ import { ModifierSystem } from '../systems/modifier-system.js';
 import { ItemSystem } from '../systems/item-system.js';
 import { PartsPool } from '../systems/parts-pool.js';
 import { EquipmentSystem, SLOT_DEFINITIONS } from '../systems/equipment-system.js';
-import { SaveSystem } from '../systems/save-system.js?v=3';
+import { SaveSystem } from '../systems/save-system.js?v=4';
 
 const SHIELD_REGEN_INTERVAL = 8; // сек между восстановлениями щита
 const MAX_EXPLOSION_CHAIN = 5;   // предохранитель от бесконечной цепной реакции
@@ -77,6 +78,10 @@ export class Game {
     // Постоянный прогресс: загружается из localStorage один раз при старте.
     this.saveSystem = new SaveSystem();
     const progress = this.saveSystem.load();
+    this.sound.applySettings({
+      volume: progress.soundVolume,
+      muted: progress.soundMuted,
+    });
 
     // Награда за забег (металлолом), постоянный металлолом и разблокировки.
     this.scrap = 0;
@@ -154,12 +159,15 @@ export class Game {
     // Главное меню: забег не запускается, пока игрок не начнёт игру.
     this.state = 'menu';
     this.menuPanel = 'main';
+    this.pausePanel = 'main';
     this.menuFocus = 0;
     this.menuTime = 0;
     this._menuFocusBeforeControls = 0;
+    this._menuFocusBeforeSound = 0;
     this.shopTab = 'weapons';
     this.shopSelectedItem = null;
     this._registerMenuButtons();
+    this._registerSoundButtons();
     this._registerGarageButtons();
     this._registerShopButtons();
     this._registerResultsButtons();
@@ -189,6 +197,12 @@ export class Game {
       this._openMenuControls();
     }, 'menu');
 
+    const sound = MENU_LAYOUT.soundButton;
+    this.input.addUIButton(sound.x, sound.y, sound.w, sound.h, () => {
+      if (this.state !== 'menu' || this.menuPanel !== 'main') return;
+      this._openMenuSound();
+    }, 'menu');
+
     const back = MENU_LAYOUT.backButton;
     this.input.addUIButton(back.x, back.y, back.w, back.h, () => {
       if (this.state !== 'menu' || this.menuPanel !== 'controls') return;
@@ -210,8 +224,17 @@ export class Game {
     this.sound.playUIClick();
   }
 
-  _focusOtherMenuButton() {
-    this.menuFocus = this.menuFocus === 0 ? 1 : 0;
+  _openMenuSound() {
+    if (this.state !== 'menu' || this.menuPanel !== 'main') return;
+    this._menuFocusBeforeSound = this.menuFocus;
+    this.menuPanel = 'sound';
+    this.input.setActiveUIGroup('sound');
+    this.sound.playUIClick();
+  }
+
+  _moveMenuFocus(delta) {
+    const count = 3;
+    this.menuFocus = (this.menuFocus + delta + count) % count;
     this.sound.playUIClick();
   }
 
@@ -220,7 +243,116 @@ export class Game {
       this._openGarage();
       return;
     }
-    this._openMenuControls();
+    if (this.menuFocus === 1) {
+      this._openMenuControls();
+      return;
+    }
+    this._openMenuSound();
+  }
+
+  // === Настройки звука ===
+
+  _registerSoundButtons() {
+    const bar = MENU_LAYOUT.volumeBar;
+    for (let i = 0; i < bar.segments; i++) {
+      const r = getVolumeSegmentRect(i);
+      this.input.addUIButton(r.x, r.y, r.w, r.h, () => {
+        if (!this._isSoundPanelOpen()) return;
+        this._setSoundVolume((i + 1) / bar.segments);
+      }, 'sound');
+    }
+
+    const down = MENU_LAYOUT.volumeDownButton;
+    this.input.addUIButton(down.x, down.y, down.w, down.h, () => {
+      if (!this._isSoundPanelOpen()) return;
+      this._adjustSoundVolume(-0.1);
+    }, 'sound');
+
+    const up = MENU_LAYOUT.volumeUpButton;
+    this.input.addUIButton(up.x, up.y, up.w, up.h, () => {
+      if (!this._isSoundPanelOpen()) return;
+      this._adjustSoundVolume(0.1);
+    }, 'sound');
+
+    const mute = MENU_LAYOUT.muteButton;
+    this.input.addUIButton(mute.x, mute.y, mute.w, mute.h, () => {
+      if (!this._isSoundPanelOpen()) return;
+      this._toggleSoundMute();
+    }, 'sound');
+
+    const back = MENU_LAYOUT.backButton;
+    this.input.addUIButton(back.x, back.y, back.w, back.h, () => {
+      if (!this._isSoundPanelOpen()) return;
+      this._closeSoundSettings();
+    }, 'sound');
+  }
+
+  _isSoundPanelOpen() {
+    return (this.state === 'menu' && this.menuPanel === 'sound') ||
+           (this.state === 'pause' && this.pausePanel === 'sound');
+  }
+
+  _openSoundFromPause() {
+    if (this.state !== 'pause' || this.pausePanel !== 'main') return;
+    this.pausePanel = 'sound';
+    this.input.setActiveUIGroup('sound');
+    this.sound.playUIClick();
+  }
+
+  _closeSoundSettings() {
+    if (!this._isSoundPanelOpen()) return;
+
+    if (this.state === 'menu') {
+      this.menuPanel = 'main';
+      this.menuFocus = this._menuFocusBeforeSound ?? 0;
+      this.input.setActiveUIGroup('menu');
+    } else {
+      this.pausePanel = 'main';
+      this.input.setActiveUIGroup('pause');
+    }
+    this.sound.playUIClick();
+  }
+
+  _setSoundVolume(value) {
+    const volume = Math.max(0, Math.min(1, Math.round(value * 100) / 100));
+    this.sound.setVolume(volume);
+    this._persistProgress();
+    this.sound.playUIClick();
+  }
+
+  _adjustSoundVolume(delta) {
+    this._setSoundVolume(this.sound.volume + delta);
+  }
+
+  _toggleSoundMute() {
+    const muted = !this.sound.muted;
+    this.sound.setMuted(muted);
+    this._persistProgress();
+    if (!muted) this.sound.playUIClick();
+  }
+
+  _updateSoundPanelInput() {
+    if (!this._isSoundPanelOpen()) return;
+
+    if (
+      this.input.wasPressed('Escape') ||
+      this.input.wasPressed('Backspace') ||
+      this.input.wasPressed('Enter') ||
+      this.input.wasPressed('Space')
+    ) {
+      this._closeSoundSettings();
+      return;
+    }
+
+    if (this.input.wasPressed('ArrowLeft') || this.input.wasPressed('KeyA')) {
+      this._adjustSoundVolume(-0.1);
+    }
+    if (this.input.wasPressed('ArrowRight') || this.input.wasPressed('KeyD')) {
+      this._adjustSoundVolume(0.1);
+    }
+    if (this.input.wasPressed('KeyM')) {
+      this._toggleSoundMute();
+    }
   }
 
   // === Гараж ===
@@ -614,13 +746,16 @@ export class Game {
       return;
     }
 
-    if (
-      this.input.wasPressed('ArrowUp') ||
-      this.input.wasPressed('KeyW') ||
-      this.input.wasPressed('ArrowDown') ||
-      this.input.wasPressed('KeyS')
-    ) {
-      this._focusOtherMenuButton();
+    if (this.menuPanel === 'sound') {
+      this._updateSoundPanelInput();
+      return;
+    }
+
+    if (this.input.wasPressed('ArrowUp') || this.input.wasPressed('KeyW')) {
+      this._moveMenuFocus(-1);
+    }
+    if (this.input.wasPressed('ArrowDown') || this.input.wasPressed('KeyS')) {
+      this._moveMenuFocus(1);
     }
 
     if (this.input.wasPressed('Enter') || this.input.wasPressed('Space')) {
@@ -670,6 +805,8 @@ export class Game {
       selectedHull: this.selectedHullId,
       selectedArena: this.selectedArenaId,
       garageLoadout: this._getGarageLoadoutSnapshot(),
+      soundVolume: this.sound.volume,
+      soundMuted: this.sound.muted,
     });
   }
 
@@ -970,19 +1107,25 @@ export class Game {
 
     const resume = PAUSE_LAYOUT.resumeButton;
     this.input.addUIButton(resume.x, resume.y, resume.w, resume.h, () => {
-      if (this.state !== 'pause') return;
+      if (this.state !== 'pause' || this.pausePanel !== 'main') return;
       this._resumeRun();
+    }, 'pause');
+
+    const sound = PAUSE_LAYOUT.soundButton;
+    this.input.addUIButton(sound.x, sound.y, sound.w, sound.h, () => {
+      if (this.state !== 'pause' || this.pausePanel !== 'main') return;
+      this._openSoundFromPause();
     }, 'pause');
 
     const restart = PAUSE_LAYOUT.restartButton;
     this.input.addUIButton(restart.x, restart.y, restart.w, restart.h, () => {
-      if (this.state !== 'pause') return;
+      if (this.state !== 'pause' || this.pausePanel !== 'main') return;
       this._restartFromPause();
     }, 'pause');
 
     const garage = PAUSE_LAYOUT.garageButton;
     this.input.addUIButton(garage.x, garage.y, garage.w, garage.h, () => {
-      if (this.state !== 'pause') return;
+      if (this.state !== 'pause' || this.pausePanel !== 'main') return;
       this._returnToGarageFromPause();
     }, 'pause');
   }
@@ -991,6 +1134,7 @@ export class Game {
     if (this.state !== 'playing' || this.pendingChoice) return;
     if (this.player.isDead || this.waveManager.isComplete) return;
     this.state = 'pause';
+    this.pausePanel = 'main';
     this.input.setActiveUIGroup('pause');
     this.sound.playUIClick();
   }
@@ -998,6 +1142,7 @@ export class Game {
   _resumeRun() {
     if (this.state !== 'pause') return;
     this.state = 'playing';
+    this.pausePanel = 'main';
     this.input.setActiveUIGroup('game');
     this.sound.playUIClick();
   }
@@ -1005,6 +1150,7 @@ export class Game {
   _restartFromPause() {
     if (this.state !== 'pause') return;
     this.state = 'playing';
+    this.pausePanel = 'main';
     this.input.setActiveUIGroup('game');
     this.sound.playUIClick();
     this.restartRun();
@@ -1017,6 +1163,7 @@ export class Game {
     this.resultsTimer = 0;
     this.state = 'garage';
     this.menuPanel = 'main';
+    this.pausePanel = 'main';
     this.garageSelectedItem = null;
     this.input.setActiveUIGroup('garage');
     this._refreshGaragePreview();
@@ -1024,6 +1171,11 @@ export class Game {
   }
 
   _updatePause() {
+    if (this.pausePanel === 'sound') {
+      this._updateSoundPanelInput();
+      return;
+    }
+
     if (
       this.input.wasPressed('Escape') ||
       this.input.wasPressed('Enter') ||

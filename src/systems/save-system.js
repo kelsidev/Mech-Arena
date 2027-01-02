@@ -7,6 +7,7 @@ import { ITEMS, DEFAULT_UNLOCKED_ITEMS } from '../config/items.js';
 import { HULLS, DEFAULT_HULL_ID } from '../config/hulls.js';
 import { WEAPONS, DEFAULT_UNLOCKED_WEAPONS } from '../config/weapons.js';
 import { ARENAS, DEFAULT_ARENA_ID } from '../config/arenas.js';
+import { CONFIG } from '../config/config.js';
 import { SLOT_DEFINITIONS } from './equipment-system.js';
 
 const STORAGE_KEY = 'scrapArena.save.v1';
@@ -14,6 +15,17 @@ const STORAGE_KEY = 'scrapArena.save.v1';
 function normalizeScrap(value) {
   const scrap = Number(value);
   return Number.isFinite(scrap) && scrap > 0 ? Math.floor(scrap) : 0;
+}
+
+function normalizeSoundVolume(value) {
+  if (value === null || value === undefined) return CONFIG.soundVolume;
+  const volume = Number(value);
+  if (!Number.isFinite(volume)) return CONFIG.soundVolume;
+  return Math.max(0, Math.min(1, volume));
+}
+
+function normalizeSoundMuted(value) {
+  return typeof value === 'boolean' ? value : CONFIG.soundMuted;
 }
 
 function normalizeUnlocked(value) {
@@ -95,6 +107,8 @@ export class SaveSystem {
       selectedHull: DEFAULT_HULL_ID,
       selectedArena: DEFAULT_ARENA_ID,
       garageLoadout: createEmptyLoadout(),
+      soundVolume: CONFIG.soundVolume,
+      soundMuted: CONFIG.soundMuted,
     };
     if (!this.storage) return fallback;
 
@@ -112,6 +126,8 @@ export class SaveSystem {
         selectedHull: normalizeHull(parsed?.selectedHull),
         selectedArena: normalizeArena(parsed?.selectedArena),
         garageLoadout: normalizeGarageLoadout(parsed?.garageLoadout, unlockedItems),
+        soundVolume: normalizeSoundVolume(parsed?.soundVolume),
+        soundMuted: normalizeSoundMuted(parsed?.soundMuted),
       };
     } catch (_) {
       return fallback;
@@ -146,6 +162,12 @@ export class SaveSystem {
             : current.garageLoadout,
           unlockedItems
         ),
+        soundVolume: progress.soundVolume !== undefined
+          ? normalizeSoundVolume(progress.soundVolume)
+          : current.soundVolume,
+        soundMuted: progress.soundMuted !== undefined
+          ? normalizeSoundMuted(progress.soundMuted)
+          : current.soundMuted,
       };
       this.storage.setItem(STORAGE_KEY, JSON.stringify(data));
       return true;

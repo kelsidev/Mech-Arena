@@ -1,5 +1,5 @@
 import { CONFIG } from '../config/config.js';
-import { MENU_LAYOUT } from '../utils/ui-layout.js';
+import { MENU_LAYOUT, getVolumeSegmentRect } from '../utils/ui-layout.js';
 import { renderArena } from './arena-renderer.js';
 
 /**
@@ -18,6 +18,8 @@ export class MenuRenderer {
 
     if (this.game.menuPanel === 'controls') {
       this._renderControls(ctx);
+    } else if (this.game.menuPanel === 'sound') {
+      renderSoundSettingsPanel(ctx, this.game);
     } else {
       this._renderMain(ctx);
     }
@@ -266,11 +268,15 @@ export class MenuRenderer {
       ctx, MENU_LAYOUT.controlsButton, 'УПРАВЛЕНИЕ',
       g.menuFocus === 1, g.menuTime
     );
+    this._drawSecondaryButton(
+      ctx, MENU_LAYOUT.soundButton, 'ЗВУК',
+      g.menuFocus === 2, g.menuTime
+    );
 
     // Подсказка внизу.
     ctx.font = '7px monospace';
     ctx.fillStyle = '#7d8494';
-    ctx.fillText('ENTER / SPACE — начать игру', cx, 249);
+    ctx.fillText('ENTER / SPACE — выбрать · ↑ ↓ — навигация', cx, 249);
   }
 
   _drawFocusCorners(ctx, r, color, time) {
@@ -448,4 +454,137 @@ export class MenuRenderer {
     ctx.fillStyle = '#7d8494';
     ctx.fillText('ESC / ENTER — назад', cx, 244);
   }
+}
+
+/**
+ * Общая панель настроек звука. Используется и в главном меню,
+ * и в экране паузы — рисует затемнение и панель поверх текущей сцены.
+ */
+export function renderSoundSettingsPanel(ctx, game) {
+  const W = CONFIG.baseWidth;
+  const H = CONFIG.baseHeight;
+  const cx = W / 2;
+  const p = MENU_LAYOUT.soundPanel;
+  const sound = game.sound;
+
+  ctx.save();
+
+  ctx.fillStyle = 'rgba(4, 6, 10, 0.80)';
+  ctx.fillRect(0, 0, W, H);
+
+  // Панель с тенью.
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+  ctx.fillRect(p.x + 3, p.y + 3, p.w, p.h);
+  ctx.fillStyle = '#11161f';
+  ctx.fillRect(p.x, p.y, p.w, p.h);
+  ctx.fillStyle = '#181f2b';
+  ctx.fillRect(p.x + 1, p.y + 1, p.w - 2, p.h - 2);
+
+  ctx.strokeStyle = '#4d5565';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(p.x + 0.5, p.y + 0.5, p.w - 1, p.h - 1);
+
+  // Уголки-акценты.
+  ctx.fillStyle = '#e8b44a';
+  ctx.fillRect(p.x, p.y, 10, 2);
+  ctx.fillRect(p.x, p.y, 2, 10);
+  ctx.fillRect(p.x + p.w - 10, p.y, 10, 2);
+  ctx.fillRect(p.x + p.w - 2, p.y, 2, 10);
+  ctx.fillRect(p.x, p.y + p.h - 2, 10, 2);
+  ctx.fillRect(p.x, p.y + p.h - 10, 2, 10);
+  ctx.fillRect(p.x + p.w - 10, p.y + p.h - 2, 10, 2);
+  ctx.fillRect(p.x + p.w - 2, p.y + p.h - 10, 2, 10);
+
+  // Заголовок.
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold 14px monospace';
+  ctx.fillStyle = '#e8b44a';
+  ctx.fillText('НАСТРОЙКИ ЗВУКА', cx, p.y + 20);
+
+  ctx.fillStyle = '#2f3746';
+  ctx.fillRect(p.x + 16, p.y + 33, p.w - 32, 1);
+
+  // Подпись громкости и текущее значение.
+  const volumePercent = Math.round(sound.volume * 100);
+  const muted = sound.muted;
+
+  ctx.font = '8px monospace';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#8a90a0';
+  ctx.fillText('ГРОМКОСТЬ', p.x + 32, p.y + 60);
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = muted ? '#e06c6c' : '#e8b44a';
+  ctx.fillText(
+    muted ? `ВЫКЛ · ${volumePercent}%` : `${volumePercent}%`,
+    p.x + p.w - 32,
+    p.y + 60
+  );
+
+  // Сегментированная шкала громкости.
+  const bar = MENU_LAYOUT.volumeBar;
+  for (let i = 0; i < bar.segments; i++) {
+    const r = getVolumeSegmentRect(i);
+
+    ctx.fillStyle = '#0d1118';
+    ctx.fillRect(r.x, r.y, r.w, r.h);
+
+    ctx.strokeStyle = '#343d4d';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+
+    if (!muted) {
+      const segStart = i / bar.segments;
+      const segEnd = (i + 1) / bar.segments;
+      const fill = Math.max(0, Math.min(1, (sound.volume - segStart) / (segEnd - segStart)));
+      if (fill > 0) {
+        const innerW = Math.max(0, (r.w - 4) * fill);
+        ctx.fillStyle = '#e8b44a';
+        ctx.fillRect(r.x + 2, r.y + 2, innerW, r.h - 4);
+        ctx.fillStyle = '#f6d27a';
+        ctx.fillRect(r.x + 2, r.y + 2, innerW, 1);
+      }
+    }
+  }
+
+  _drawSoundPanelButton(ctx, MENU_LAYOUT.volumeDownButton, '-10%');
+  _drawSoundPanelButton(ctx, MENU_LAYOUT.volumeUpButton, '+10%');
+  _drawSoundPanelButton(
+    ctx,
+    MENU_LAYOUT.muteButton,
+    muted ? 'ЗВУК: ВЫКЛЮЧЕН' : 'ЗВУК: ВКЛЮЧЁН',
+    muted
+  );
+  _drawSoundPanelButton(ctx, MENU_LAYOUT.backButton, 'НАЗАД', false, true);
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '7px monospace';
+  ctx.fillStyle = '#7d8494';
+  ctx.fillText('← → — громкость · M — звук вкл/выкл', cx, p.y + 180);
+
+  ctx.restore();
+}
+
+function _drawSoundPanelButton(ctx, r, label, mutedState = false, highlighted = false) {
+  const { x, y, w, h } = r;
+
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+  ctx.fillRect(x + 2, y + 2, w, h);
+
+  ctx.fillStyle = highlighted ? '#1d2432' : '#151a23';
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = highlighted ? '#2f3a4d' : '#232b39';
+  ctx.fillRect(x, y, w, 1);
+
+  ctx.strokeStyle = highlighted ? '#e8b44a' : (mutedState ? '#8a4a3a' : '#4d5565');
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold 8px monospace';
+  ctx.fillStyle = highlighted ? '#fff6d0' : (mutedState ? '#e08a6c' : '#cfd3dc');
+  ctx.fillText(label, x + w / 2, y + h / 2);
 }

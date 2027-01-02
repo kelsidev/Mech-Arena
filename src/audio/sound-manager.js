@@ -1,10 +1,84 @@
+import { CONFIG } from '../config/config.js';
+
+const MUSIC_TICK_MS = 60;
+const MUSIC_LOOKAHEAD = 0.25;
+
+// Фоновая музыка синтезируется WebAudio по паттернам (как и SFX),
+// чтобы не тащить внешние аудиофайлы. tempo задаётся в BPM,
+// stepsPerBeat — сколько шагов планировщика в одной доле.
+const MUSIC_MODES = {
+  menu: {
+    bpm: 74,
+    stepsPerBeat: 2, // восьмые
+    loopSteps: 32,   // 4 такта по 8 шагов
+    gain: 0.62,
+  },
+  battle: {
+    bpm: 132,
+    stepsPerBeat: 4, // шестнадцатые
+    loopSteps: 64,   // 4 такта по 16 шагов
+    gain: 0.55,
+  },
+};
+
+// Меню: спокойная минорная прогрессия Am – F – C – G.
+const MENU_CHORDS = [
+  { bass: 45, pad: [57, 60, 64] }, // Am
+  { bass: 41, pad: [53, 57, 60] }, // F
+  { bass: 36, pad: [60, 64, 67] }, // C
+  { bass: 43, pad: [55, 59, 62] }, // G
+];
+
+// Мелодия меню: MIDI-ноты по шагам (null — пауза), 4 такта по 8 шагов.
+const MENU_LEAD = [
+  69, null, null, 72, null, null, 71, null,
+  69, null, null, 72, null, 77, null, null,
+  null, 67, null, null, 76, null, 74, null,
+  74, null, 71, null, null, 67, null, 69,
+];
+
+// Бой: энергичная прогрессия Em – C – G – D.
+const BATTLE_CHORDS = [
+  { bass: 40, arp: [64, 67, 71] }, // Em
+  { bass: 36, arp: [60, 64, 67] }, // C
+  { bass: 43, arp: [67, 71, 74] }, // G
+  { bass: 38, arp: [62, 66, 69] }, // D
+];
+
+// Ритм баса на такт (16 шагов): смещение в полутонах от тоники, null — пауза.
+const BATTLE_BASS = [
+  0, null, 0, null, 12, null, 0, 0,
+  0, null, 0, null, 12, null, 7, 12,
+];
+
+const BATTLE_ARP = [0, 1, 2, 1, 0, 1, 2, 1];
+const BATTLE_KICK_STEPS = [0, 4, 8, 12];
+const BATTLE_SNARE_STEPS = [4, 12];
+
+function midiToFreq(midi) {
+  return 440 * Math.pow(2, (midi - 69) / 12);
+}
+
 export class SoundManager {
   constructor() {
     this.ctx = null;
     this.masterGain = null;
     this.initialized = false;
     this.enabled = true;
+    this.volume = CONFIG.soundVolume;
+    this.muted = CONFIG.soundMuted;
     this.noiseBuffer = null;
+
+    // Фоновая музыка: желаемый режим ('menu' | 'battle' | 'off')
+    // и фактически запущенный планировщик.
+    this.musicGain = null;
+    this.musicMode = 'off';
+    this._activeMusicMode = 'off';
+    this._musicConfig = null;
+    this._musicTimer = null;
+    this._musicStep = 0;
+    this._musicNextTime = 0;
+    this._musicSources = new Set();
 
     const unlock = () => this.init();
     window.addEventListener('pointerdown', unlock, { once: true });
@@ -18,10 +92,12 @@ export class SoundManager {
       if (!AudioCtx) return;
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = 0.7;
+      this.masterGain.gain.value = this._effectiveGain();
       this.masterGain.connect(this.ctx.destination);
+
       this.initialized = true;
       this._resume();
+      this._syncMusic();
     } catch (e) {
       console.warn('Sound disabled:', e);
     }
@@ -31,6 +107,50 @@ export class SoundManager {
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
+  }
+
+  _effectiveGain() {
+    if (!this.enabled || this.muted) return 0;
+    return this.volume;
+  }
+
+  _applyGain() {
+    if (!this.masterGain) return;
+    const value = this._effectiveGain();
+    if (this.ctx) {
+      this.masterGain.gain.setTargetAtTime(value, this.ctx.currentTime, 0.015);
+    } else {
+      this.masterGain.gain.value = value;
+    }
+  }
+
+  setVolume(value) {
+    const volume = Number(value);
+    if (!Number.isFinite(volume)) return;
+    this.volume = Math.max(0, Math.min(1, volume));
+    this._applyGain();
+  }
+
+  setMuted(muted) {
+    this.muted = !!muted;
+    this._applyGain();
+  }
+
+  toggleMuted() {
+    this.setMuted(!this.muted);
+  }
+
+  applySettings(settings = {}) {
+    if (settings.volume !== undefined) {
+      const volume = Number(settings.volume);
+      if (Number.isFinite(volume)) {
+        this.volume = Math.max(0, Math.min(1, volume));
+      }
+    }
+    if (settings.muted !== undefined) {
+      this.muted = !!settings.muted;
+    }
+    this._applyGain();
   }
 
   _getNoise() {
@@ -87,8 +207,256 @@ export class SoundManager {
     osc.stop(t + duration + 0.01);
   }
 
+  // === Фоновая музыка ===
+
+  /**
+   * Переключить фоновую музыку.
+   * @param {'menu'|'battle'|'off'} mode
+   */
+  setMusicMode(mode) {
+    const next = MUSIC_MODES[mode] ? mode : 'off';
+    if (this.musicMode === next) return;
+    this.musicMode = next;
+    if (this.initialized) this._syncMusic();
+  }
+
+  _syncMusic() {
+    if (!this.initialized || !this.ctx) return;
+    if (this._activeMusicMode === this.musicMode) return;
+
+    this._stopMusic();
+    if (this.musicMode === 'off') return;
+
+    const cfg = MUSIC_MODES[this.musicMode];
+    if (!cfg) return;
+
+    // Отдельная шина на трек: старая музыка дозатухает на своей шине,
+    // а новая плавно появляется на свежей, не перебивая друг друга.
+    const bus = this.ctx.createGain();
+    const now = this.ctx.currentTime;
+    bus.gain.setValueAtTime(0.0001, now);
+    bus.gain.setTargetAtTime(cfg.gain, now, 0.35);
+    bus.connect(this.masterGain);
+    this.musicGain = bus;
+
+    this._activeMusicMode = this.musicMode;
+    this._musicConfig = cfg;
+    this._musicStep = 0;
+    this._musicNextTime = now + 0.1;
+
+    this._musicTimer = setInterval(() => this._scheduleMusic(), MUSIC_TICK_MS);
+    this._scheduleMusic();
+  }
+
+  _stopMusic() {
+    if (this._musicTimer) {
+      clearInterval(this._musicTimer);
+      this._musicTimer = null;
+    }
+    this._activeMusicMode = 'off';
+    this._musicConfig = null;
+
+    const oldBus = this.musicGain;
+    this.musicGain = null;
+    this._musicSources.clear();
+
+    if (!this.ctx || !oldBus) return;
+
+    const now = this.ctx.currentTime;
+    const gain = oldBus.gain;
+    if (typeof gain.cancelAndHoldAtTime === 'function') {
+      gain.cancelAndHoldAtTime(now);
+    } else {
+      gain.cancelScheduledValues(now);
+    }
+    gain.setTargetAtTime(0.0001, now, 0.06);
+
+    // Ноты на старой шине дозвучат и остановятся сами; шину отключаем,
+    // когда затухание гарантированно завершено.
+    setTimeout(() => {
+      try { oldBus.disconnect(); } catch (_) {}
+    }, 500);
+  }
+
+  _scheduleMusic() {
+    if (!this.ctx || !this.musicGain || this._activeMusicMode === 'off') return;
+    const cfg = this._musicConfig;
+    if (!cfg) return;
+
+    const stepDuration = 60 / cfg.bpm / cfg.stepsPerBeat;
+    const now = this.ctx.currentTime;
+    if (this._musicNextTime < now) this._musicNextTime = now + 0.05;
+
+    const horizon = now + MUSIC_LOOKAHEAD;
+    while (this._musicNextTime < horizon) {
+      if (this._activeMusicMode === 'menu') {
+        this._scheduleMenuStep(this._musicStep, this._musicNextTime, stepDuration);
+      } else {
+        this._scheduleBattleStep(this._musicStep, this._musicNextTime, stepDuration);
+      }
+      this._musicStep = (this._musicStep + 1) % cfg.loopSteps;
+      this._musicNextTime += stepDuration;
+    }
+  }
+
+  _trackMusicSource(source) {
+    this._musicSources.add(source);
+    source.onended = () => this._musicSources.delete(source);
+  }
+
+  _musicTone(t, type, freq, duration, gainValue, attack = 0.006, endFreq = null) {
+    if (!this.ctx || !this.musicGain) return;
+    const safeDuration = Math.max(0.03, duration);
+    const safeAttack = Math.min(Math.max(0.002, attack), safeDuration * 0.5);
+
+    const osc = this.ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(Math.max(20, freq), t);
+    if (endFreq !== null) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t + safeDuration);
+    }
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(gainValue, t + safeAttack);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + safeDuration);
+
+    osc.connect(gain);
+    gain.connect(this.musicGain);
+    osc.start(t);
+    osc.stop(t + safeDuration + 0.02);
+    this._trackMusicSource(osc);
+  }
+
+  /** Длинная нота с атакой, удержанием и плавным затуханием (пэд). */
+  _musicPad(t, freq, duration, gainValue) {
+    if (!this.ctx || !this.musicGain) return;
+    const safeDuration = Math.max(0.2, duration);
+    const attack = Math.min(0.4, safeDuration * 0.2);
+    const release = Math.min(0.5, safeDuration * 0.25);
+    const sustainUntil = Math.max(t + attack + 0.01, t + safeDuration - release);
+
+    const osc = this.ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(Math.max(20, freq), t);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(gainValue, t + attack);
+    gain.gain.setValueAtTime(gainValue, sustainUntil);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + safeDuration);
+
+    osc.connect(gain);
+    gain.connect(this.musicGain);
+    osc.start(t);
+    osc.stop(t + safeDuration + 0.02);
+    this._trackMusicSource(osc);
+  }
+
+  _musicNoise(t, duration, gainValue, filterType, freqStart, freqEnd, q = 1) {
+    if (!this.ctx || !this.musicGain) return;
+    const safeDuration = Math.max(0.02, duration);
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this._getNoise();
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = filterType;
+    filter.frequency.setValueAtTime(freqStart, t);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), t + safeDuration);
+    if (filterType === 'bandpass') filter.Q.value = q;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(gainValue, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + safeDuration);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.musicGain);
+
+    const bufferDuration = noise.buffer.duration;
+    const maxOffset = Math.max(0, bufferDuration - safeDuration);
+    noise.start(t, Math.random() * maxOffset, safeDuration);
+    noise.stop(t + safeDuration + 0.02);
+    this._trackMusicSource(noise);
+  }
+
+  _musicKick(t) {
+    if (!this.ctx || !this.musicGain) return;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(160, t);
+    osc.frequency.exponentialRampToValueAtTime(45, t + 0.12);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.35, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+
+    osc.connect(gain);
+    gain.connect(this.musicGain);
+    osc.start(t);
+    osc.stop(t + 0.18);
+    this._trackMusicSource(osc);
+  }
+
+  _musicSnare(t) {
+    this._musicNoise(t, 0.12, 0.11, 'bandpass', 1800, 1200, 0.8);
+    this._musicTone(t, 'triangle', 190, 0.09, 0.08, 0.003, 120);
+  }
+
+  _scheduleMenuStep(step, t, stepDuration) {
+    const bar = Math.floor(step / 8) % MENU_CHORDS.length;
+    const inBar = step % 8;
+    const chord = MENU_CHORDS[bar];
+    const barDuration = stepDuration * 8;
+
+    if (inBar === 0) {
+      for (const note of chord.pad) {
+        this._musicPad(t, midiToFreq(note), barDuration * 0.98, 0.045);
+      }
+      this._musicTone(t, 'triangle', midiToFreq(chord.bass), barDuration * 0.85, 0.12, 0.04);
+    }
+
+    if (inBar === 4) {
+      this._musicTone(t, 'triangle', midiToFreq(chord.bass + 12), stepDuration * 1.8, 0.05, 0.03);
+    }
+
+    const lead = MENU_LEAD[step % MENU_LEAD.length];
+    if (lead !== null && lead !== undefined) {
+      this._musicTone(t, 'triangle', midiToFreq(lead), stepDuration * 1.7, 0.075, 0.03);
+    }
+  }
+
+  _scheduleBattleStep(step, t, stepDuration) {
+    const bar = Math.floor(step / 16) % BATTLE_CHORDS.length;
+    const inBar = step % 16;
+    const chord = BATTLE_CHORDS[bar];
+
+    const bassOffset = BATTLE_BASS[inBar];
+    if (bassOffset !== null) {
+      const freq = midiToFreq(chord.bass + bassOffset);
+      this._musicTone(t, 'triangle', freq, stepDuration * 1.7, 0.16, 0.006);
+      this._musicTone(t, 'square', freq, stepDuration * 1.1, 0.025, 0.006);
+    }
+
+    if (inBar % 2 === 0) {
+      const arpIndex = BATTLE_ARP[inBar / 2];
+      const note = chord.arp[arpIndex % chord.arp.length];
+      const freq = midiToFreq(note);
+      this._musicTone(t, 'triangle', freq, stepDuration * 1.4, 0.045, 0.005);
+      this._musicTone(t, 'square', freq, stepDuration * 1.3, 0.035, 0.005);
+    }
+
+    if (BATTLE_KICK_STEPS.includes(inBar)) this._musicKick(t);
+    if (BATTLE_SNARE_STEPS.includes(inBar)) this._musicSnare(t);
+
+    if (inBar % 2 === 0) {
+      const hatGain = inBar % 4 === 2 ? 0.06 : 0.035;
+      this._musicNoise(t, 0.035, hatGain, 'highpass', 7000, 7000);
+    }
+  }
+
   playShoot() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.muted || this.volume <= 0) return;
     this.init();
     if (!this.ctx) return;
     this._resume();
@@ -101,7 +469,7 @@ export class SoundManager {
   }
 
   playHit() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.muted || this.volume <= 0) return;
     this.init();
     if (!this.ctx) return;
     this._resume();
@@ -114,7 +482,7 @@ export class SoundManager {
 
   /** Электрический разряд: короткий высокочастотный треск. */
   playZap() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.muted || this.volume <= 0) return;
     this.init();
     if (!this.ctx) return;
     this._resume();
@@ -127,7 +495,7 @@ export class SoundManager {
 
   /** Поджиг фитиля подрывника: короткий нарастающий писк + шипение. */
   playFuse() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.muted || this.volume <= 0) return;
     this.init();
     if (!this.ctx) return;
     this._resume();
@@ -139,7 +507,7 @@ export class SoundManager {
 
   /** Рывок штурмовика-тарана: короткий низкий «вжух». */
   playDash() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.muted || this.volume <= 0) return;
     this.init();
     if (!this.ctx) return;
     this._resume();
@@ -151,7 +519,7 @@ export class SoundManager {
 
   /** Выстрел снайпера: резкий высокочастотный щелчок. */
   playSniperShot() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.muted || this.volume <= 0) return;
     this.init();
     if (!this.ctx) return;
     this._resume();
@@ -162,7 +530,7 @@ export class SoundManager {
   }
 
   playExplosion() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.muted || this.volume <= 0) return;
     this.init();
     if (!this.ctx) return;
     this._resume();
@@ -175,7 +543,7 @@ export class SoundManager {
 
   /** Выброс горячего пара (заводская арена). */
   playSteam() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.muted || this.volume <= 0) return;
     this.init();
     if (!this.ctx) return;
     this._resume();
@@ -186,7 +554,7 @@ export class SoundManager {
   }
 
   playPlayerHit() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.muted || this.volume <= 0) return;
     this.init();
     if (!this.ctx) return;
     this._resume();
@@ -197,7 +565,7 @@ export class SoundManager {
   }
 
   playPlayerDeath() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.muted || this.volume <= 0) return;
     this.init();
     if (!this.ctx) return;
     this._resume();
@@ -211,7 +579,7 @@ export class SoundManager {
 
   /** Короткий щелчок интерфейса (кнопки меню, навигация). */
   playUIClick() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.muted || this.volume <= 0) return;
     this.init();
     if (!this.ctx) return;
     this._resume();
@@ -223,7 +591,7 @@ export class SoundManager {
 
   /** Короткий восходящий сигнал успешной разблокировки в магазине. */
   playUnlock() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.muted || this.volume <= 0) return;
     this.init();
     if (!this.ctx) return;
     this._resume();
@@ -236,7 +604,7 @@ export class SoundManager {
 
   /** Короткая победная фанфара: C5 E5 G5 C6 + финальный подъём. */
   playVictory() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.muted || this.volume <= 0) return;
     this.init();
     if (!this.ctx) return;
     this._resume();
