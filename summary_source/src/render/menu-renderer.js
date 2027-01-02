@@ -414,6 +414,7 @@ export class MenuRenderer {
       ['Смена оружия',   `1–${this.game.weaponOrder.length} / Q / Tab`],
       ['Перезарядка',    'R / E'],
       ['Мина',           'F'],
+      ['Пауза',          'ESC / кнопка в HUD'],
     ];
 
     ctx.font = '8px monospace';
@@ -427,7 +428,7 @@ export class MenuRenderer {
       ctx.fillStyle = '#e6e9f0';
       ctx.fillText(keys, p.x + p.w - 16, ry);
 
-      ry += 17;
+      ry += 15;
     }
 
     // Подсказка для мобильных устройств.

@@ -29,6 +29,9 @@ export class HudRenderer {
     this._renderInventory(ctx);
     this._renderMines(ctx);
     this._renderJoystick(ctx);
+    if (!this.game.pendingChoice && this.game.state === 'playing') {
+      this.game.pause.renderPauseButton(ctx);
+    }
 
     if (this.game.pendingChoice) {
       this._renderChoiceUI(ctx);
@@ -923,7 +926,7 @@ export class HudRenderer {
 
   _renderJoystick(ctx) {
     const g = this.game;
-    if (g.pendingChoice) return;
+    if (g.pendingChoice || g.state === 'pause') return;
     const moveJoy = g.input.getJoystick();
     if (moveJoy) this._drawJoystick(ctx, moveJoy, 'rgba(232, 180, 74, 0.6)', '#e8b44a');
     const aimJoy = g.input.getAimJoystick();

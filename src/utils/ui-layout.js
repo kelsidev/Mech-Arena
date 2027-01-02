@@ -20,6 +20,8 @@ export const HUD_LAYOUT = {
   waveInfo: { y: 6, h: 14 },
   bossBar: { y: 24, w: 184, h: 18 },
   statsPanel: { x: 338, y: 6, w: 136, headerH: 12 },
+  // Кнопка паузы в правом нижнем углу (свободна от инвентаря и мин).
+  pauseButton: { x: 448, y: 240, w: 26, h: 24 },
 };
 
 export const WEAPON_BAR = {
@@ -302,4 +304,12 @@ export const RESULTS_LAYOUT = {
   statsPanel:   { x: 100, y: 92,  w: 280, h: 112 },
   garageButton: { x: 112, y: 218, w: 122, h: 28  },
   retryButton:  { x: 246, y: 218, w: 122, h: 28  },
+};
+
+// Экран паузы. Одна точка правды для рендера (PauseRenderer) и hit-теста (Game).
+export const PAUSE_LAYOUT = {
+  panel:         { x: 132, y: 28,  w: 216, h: 214 },
+  resumeButton:  { x: 156, y: 124, w: 168, h: 28  },
+  restartButton: { x: 156, y: 158, w: 168, h: 24  },
+  garageButton:  { x: 156, y: 188, w: 168, h: 24  },
 };

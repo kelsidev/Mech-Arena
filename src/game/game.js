@@ -21,6 +21,8 @@ import {
   GARAGE_LAYOUT,
   SHOP_LAYOUT,
   RESULTS_LAYOUT,
+  PAUSE_LAYOUT,
+  HUD_LAYOUT,
 } from '../utils/ui-layout.js';
 import { Player } from '../entities/player.js';
 import { Weapon } from '../entities/weapon.js';
@@ -33,6 +35,7 @@ import { MenuRenderer } from '../render/menu-renderer.js';
 import { GarageRenderer } from '../render/garage-renderer.js';
 import { ShopRenderer } from '../render/shop-renderer.js';
 import { ResultsRenderer } from '../render/results-renderer.js';
+import { PauseRenderer } from '../render/pause-renderer.js';
 import { SpawnManager } from './spawn-manager.js';
 import { WaveManager } from './wave-manager.js';
 import { ModifierSystem } from '../systems/modifier-system.js';
@@ -107,6 +110,7 @@ export class Game {
     this._registerChoiceButtons();
     this._registerEquipmentButtons();
     this._registerMineButton();
+    this._registerPauseButtons();
 
     this.bullets = [];
     this.muzzleFlash = 0;
@@ -139,6 +143,7 @@ export class Game {
     this.garage = new GarageRenderer(this);
     this.shop = new ShopRenderer(this);
     this.results = new ResultsRenderer(this);
+    this.pause = new PauseRenderer(this);
 
     // Результат завершённого забега (победа/поражение).
     this.runResult = null;
@@ -955,6 +960,83 @@ export class Game {
     });
   }
 
+  // === Пауза ===
+
+  _registerPauseButtons() {
+    const hud = HUD_LAYOUT.pauseButton;
+    this.input.addUIButton(hud.x, hud.y, hud.w, hud.h, () => {
+      this._pauseRun();
+    }, 'game');
+
+    const resume = PAUSE_LAYOUT.resumeButton;
+    this.input.addUIButton(resume.x, resume.y, resume.w, resume.h, () => {
+      if (this.state !== 'pause') return;
+      this._resumeRun();
+    }, 'pause');
+
+    const restart = PAUSE_LAYOUT.restartButton;
+    this.input.addUIButton(restart.x, restart.y, restart.w, restart.h, () => {
+      if (this.state !== 'pause') return;
+      this._restartFromPause();
+    }, 'pause');
+
+    const garage = PAUSE_LAYOUT.garageButton;
+    this.input.addUIButton(garage.x, garage.y, garage.w, garage.h, () => {
+      if (this.state !== 'pause') return;
+      this._returnToGarageFromPause();
+    }, 'pause');
+  }
+
+  _pauseRun() {
+    if (this.state !== 'playing' || this.pendingChoice) return;
+    if (this.player.isDead || this.waveManager.isComplete) return;
+    this.state = 'pause';
+    this.input.setActiveUIGroup('pause');
+    this.sound.playUIClick();
+  }
+
+  _resumeRun() {
+    if (this.state !== 'pause') return;
+    this.state = 'playing';
+    this.input.setActiveUIGroup('game');
+    this.sound.playUIClick();
+  }
+
+  _restartFromPause() {
+    if (this.state !== 'pause') return;
+    this.state = 'playing';
+    this.input.setActiveUIGroup('game');
+    this.sound.playUIClick();
+    this.restartRun();
+  }
+
+  _returnToGarageFromPause() {
+    if (this.state !== 'pause') return;
+    this.pendingChoice = null;
+    this.runResult = null;
+    this.resultsTimer = 0;
+    this.state = 'garage';
+    this.menuPanel = 'main';
+    this.garageSelectedItem = null;
+    this.input.setActiveUIGroup('garage');
+    this._refreshGaragePreview();
+    this.sound.playUIClick();
+  }
+
+  _updatePause() {
+    if (
+      this.input.wasPressed('Escape') ||
+      this.input.wasPressed('Enter') ||
+      this.input.wasPressed('Space')
+    ) {
+      this._resumeRun();
+      return;
+    }
+    if (this.input.wasPressed('KeyR')) {
+      this._restartFromPause();
+    }
+  }
+
   /**
    * Мультивыбор улучшений в паузе между волнами.
    * Каждый клик/клавиша 1/2/3 добавляет предмет (стаки растут),
@@ -1331,6 +1413,12 @@ export class Game {
       return;
     }
 
+    if (this.state === 'pause') {
+      this._updatePause();
+      this.input.endFrame();
+      return;
+    }
+
     if (this.waveManager.isComplete) {
       this._finishRun('victory');
       this.input.endFrame();
@@ -1345,6 +1433,12 @@ export class Game {
         this._finishChoice();
       }
       this.effects.update(dt);
+      this.input.endFrame();
+      return;
+    }
+
+    if (this.input.wasPressed('Escape')) {
+      this._pauseRun();
       this.input.endFrame();
       return;
     }
@@ -1957,6 +2051,10 @@ export class Game {
     ctx.restore();
 
     this.hud.render(ctx);
+
+    if (this.state === 'pause') {
+      this.pause.render(ctx);
+    }
   }
 
   renderMines(ctx) {
