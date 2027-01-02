@@ -28,6 +28,10 @@ function normalizeSoundMuted(value) {
   return typeof value === 'boolean' ? value : CONFIG.soundMuted;
 }
 
+function normalizeTutorialCompleted(value, fallback = false) {
+  return typeof value === 'boolean' ? value : fallback;
+}
+
 function normalizeUnlocked(value) {
   const unlocked = new Set(DEFAULT_UNLOCKED_ITEMS);
   if (Array.isArray(value)) {
@@ -109,6 +113,7 @@ export class SaveSystem {
       garageLoadout: createEmptyLoadout(),
       soundVolume: CONFIG.soundVolume,
       soundMuted: CONFIG.soundMuted,
+      tutorialCompleted: false,
     };
     if (!this.storage) return fallback;
 
@@ -128,6 +133,9 @@ export class SaveSystem {
         garageLoadout: normalizeGarageLoadout(parsed?.garageLoadout, unlockedItems),
         soundVolume: normalizeSoundVolume(parsed?.soundVolume),
         soundMuted: normalizeSoundMuted(parsed?.soundMuted),
+        // Старые сохранения без поля обучения считаются уже знакомыми с игрой:
+        // обучающий экран должен появляться только у новых игроков.
+        tutorialCompleted: normalizeTutorialCompleted(parsed?.tutorialCompleted, true),
       };
     } catch (_) {
       return fallback;
@@ -168,6 +176,9 @@ export class SaveSystem {
         soundMuted: progress.soundMuted !== undefined
           ? normalizeSoundMuted(progress.soundMuted)
           : current.soundMuted,
+        tutorialCompleted: progress.tutorialCompleted !== undefined
+          ? normalizeTutorialCompleted(progress.tutorialCompleted)
+          : current.tutorialCompleted,
       };
       this.storage.setItem(STORAGE_KEY, JSON.stringify(data));
       return true;

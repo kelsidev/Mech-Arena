@@ -23,6 +23,7 @@ import {
   SHOP_LAYOUT,
   RESULTS_LAYOUT,
   PAUSE_LAYOUT,
+  TUTORIAL_LAYOUT,
   HUD_LAYOUT,
 } from '../utils/ui-layout.js';
 import { Player } from '../entities/player.js';
@@ -38,13 +39,14 @@ import { GarageRenderer } from '../render/garage-renderer.js';
 import { ShopRenderer } from '../render/shop-renderer.js';
 import { ResultsRenderer } from '../render/results-renderer.js';
 import { PauseRenderer } from '../render/pause-renderer.js';
+import { TutorialRenderer, TUTORIAL_PAGE_COUNT } from '../render/tutorial-renderer.js';
 import { SpawnManager } from './spawn-manager.js';
 import { WaveManager } from './wave-manager.js';
 import { ModifierSystem } from '../systems/modifier-system.js';
 import { ItemSystem } from '../systems/item-system.js';
 import { PartsPool } from '../systems/parts-pool.js';
 import { EquipmentSystem, SLOT_DEFINITIONS } from '../systems/equipment-system.js';
-import { SaveSystem } from '../systems/save-system.js?v=4';
+import { SaveSystem } from '../systems/save-system.js?v=5';
 
 const SHIELD_REGEN_INTERVAL = 8; // сек между восстановлениями щита
 const MAX_EXPLOSION_CHAIN = 5;   // предохранитель от бесконечной цепной реакции
@@ -150,6 +152,7 @@ export class Game {
     this.shop = new ShopRenderer(this);
     this.results = new ResultsRenderer(this);
     this.pause = new PauseRenderer(this);
+    this.tutorial = new TutorialRenderer(this);
 
     // Результат завершённого забега (победа/поражение).
     this.runResult = null;
@@ -158,6 +161,7 @@ export class Game {
     this.kills = 0;
 
     // Главное меню: забег не запускается, пока игрок не начнёт игру.
+    // Новый игрок сначала видит обучающий экран; постоянный флаг хранится в сохранении.
     this.state = 'menu';
     this.menuPanel = 'main';
     this.pausePanel = 'main';
@@ -165,14 +169,24 @@ export class Game {
     this.menuTime = 0;
     this._menuFocusBeforeControls = 0;
     this._menuFocusBeforeSound = 0;
+    this.tutorialCompleted = progress.tutorialCompleted === true;
+    this.tutorialPage = 0;
+    this.tutorialTime = 0;
+    this.tutorialReturn = 'menu';
     this.shopTab = 'weapons';
     this.shopSelectedItem = null;
     this._registerMenuButtons();
     this._registerSoundButtons();
+    this._registerTutorialButtons();
     this._registerGarageButtons();
     this._registerShopButtons();
     this._registerResultsButtons();
-    this.input.setActiveUIGroup('menu');
+    if (!this.tutorialCompleted) {
+      this.state = 'tutorial';
+      this.input.setActiveUIGroup('tutorial');
+    } else {
+      this.input.setActiveUIGroup('menu');
+    }
     this.sound.setMusicMode('menu');
 
     this.lastTime = performance.now();
@@ -205,10 +219,16 @@ export class Game {
       this._openMenuSound();
     }, 'menu');
 
-    const back = MENU_LAYOUT.backButton;
+    const back = MENU_LAYOUT.controlsBackButton;
     this.input.addUIButton(back.x, back.y, back.w, back.h, () => {
       if (this.state !== 'menu' || this.menuPanel !== 'controls') return;
       this._closeMenuControls();
+    }, 'menu-controls');
+
+    const tutorial = MENU_LAYOUT.controlsTutorialButton;
+    this.input.addUIButton(tutorial.x, tutorial.y, tutorial.w, tutorial.h, () => {
+      if (this.state !== 'menu' || this.menuPanel !== 'controls') return;
+      this._openTutorial('controls');
     }, 'menu-controls');
   }
 
@@ -250,6 +270,93 @@ export class Game {
       return;
     }
     this._openMenuSound();
+  }
+
+  // === Обучение ===
+
+  _registerTutorialButtons() {
+    const next = TUTORIAL_LAYOUT.nextButton;
+    this.input.addUIButton(next.x, next.y, next.w, next.h, () => {
+      this._tutorialNext();
+    }, 'tutorial');
+
+    const back = TUTORIAL_LAYOUT.backButton;
+    this.input.addUIButton(back.x, back.y, back.w, back.h, () => {
+      this._tutorialPrev();
+    }, 'tutorial');
+
+    const skip = TUTORIAL_LAYOUT.skipButton;
+    this.input.addUIButton(skip.x, skip.y, skip.w, skip.h, () => {
+      this._finishTutorial();
+    }, 'tutorial');
+  }
+
+  /** Открыть обучение из меню (первый запуск или повторно из «Управления»). */
+  _openTutorial(returnTo = 'menu') {
+    if (this.state !== 'menu') return;
+    this.tutorialReturn = returnTo;
+    this.tutorialPage = 0;
+    this.tutorialTime = 0;
+    this.menuPanel = 'main';
+    this.state = 'tutorial';
+    this.input.setActiveUIGroup('tutorial');
+    this.sound.playUIClick();
+  }
+
+  _tutorialNext() {
+    if (this.state !== 'tutorial') return;
+    if (this.tutorialPage < TUTORIAL_PAGE_COUNT - 1) {
+      this.tutorialPage += 1;
+      this.sound.playUIClick();
+      return;
+    }
+    this._finishTutorial();
+  }
+
+  _tutorialPrev() {
+    if (this.state !== 'tutorial' || this.tutorialPage <= 0) return;
+    this.tutorialPage -= 1;
+    this.sound.playUIClick();
+  }
+
+  /** Завершить обучение (в том числе досрочно) и запомнить это в сохранении. */
+  _finishTutorial() {
+    if (this.state !== 'tutorial') return;
+
+    if (!this.tutorialCompleted) {
+      this.tutorialCompleted = true;
+      this._persistProgress();
+    }
+
+    const returnToControls = this.tutorialReturn === 'controls';
+    this.tutorialReturn = 'menu';
+    this.state = 'menu';
+    this.menuPanel = returnToControls ? 'controls' : 'main';
+    this.menuFocus = returnToControls ? 1 : 0;
+    this.input.setActiveUIGroup(returnToControls ? 'menu-controls' : 'menu');
+    this.sound.playUIClick();
+  }
+
+  _updateTutorial(dt) {
+    this.menuTime += dt;
+    this.tutorialTime += dt;
+    this.player.updateAnimation(dt);
+
+    if (
+      this.input.wasPressed('ArrowRight') ||
+      this.input.wasPressed('Enter') ||
+      this.input.wasPressed('Space')
+    ) {
+      this._tutorialNext();
+      return;
+    }
+    if (this.input.wasPressed('ArrowLeft')) {
+      this._tutorialPrev();
+      return;
+    }
+    if (this.input.wasPressed('Escape') || this.input.wasPressed('Backspace')) {
+      this._finishTutorial();
+    }
   }
 
   // === Настройки звука ===
@@ -815,6 +922,7 @@ export class Game {
       garageLoadout: this._getGarageLoadoutSnapshot(),
       soundVolume: this.sound.volume,
       soundMuted: this.sound.muted,
+      tutorialCompleted: this.tutorialCompleted,
     });
   }
 
@@ -1550,6 +1658,12 @@ export class Game {
   }
 
   update(dt) {
+    if (this.state === 'tutorial') {
+      this._updateTutorial(dt);
+      this.input.endFrame();
+      return;
+    }
+
     if (this.state === 'menu') {
       this._updateMenu(dt);
       this.input.endFrame();
@@ -2166,6 +2280,12 @@ export class Game {
   render() {
     const ctx = this.screen.ctx;
     this.screen.applyTransform();
+
+    if (this.state === 'tutorial') {
+      this.menu.render(ctx);
+      this.tutorial.render(ctx);
+      return;
+    }
 
     if (this.state === 'menu') {
       this.menu.render(ctx);

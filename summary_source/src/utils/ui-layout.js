@@ -166,6 +166,8 @@ export const MENU_LAYOUT = {
   controlsPanel:  { x: 76,  y: 16,  w: 328, h: 236 },
   soundPanel:     { x: 76,  y: 16,  w: 328, h: 236 },
   backButton:     { x: 170, y: 204, w: 140, h: 32 },
+  controlsTutorialButton: { x: 128, y: 204, w: 104, h: 32 },
+  controlsBackButton:     { x: 248, y: 204, w: 104, h: 32 },
   volumeBar:      { x: 111, y: 94,  w: 258, h: 20, segments: 10, gap: 2 },
   volumeDownButton: { x: 138, y: 122, w: 94, h: 24 },
   volumeUpButton:   { x: 248, y: 122, w: 94, h: 24 },
@@ -331,4 +333,13 @@ export const PAUSE_LAYOUT = {
   soundButton:   { x: 156, y: 150, w: 168, h: 24  },
   restartButton: { x: 156, y: 178, w: 168, h: 24  },
   garageButton:  { x: 156, y: 206, w: 168, h: 24  },
+};
+
+// Обучающий экран первого запуска. Одна точка правды для рендера
+// (TutorialRenderer) и hit-теста (Game).
+export const TUTORIAL_LAYOUT = {
+  panel:      { x: 36,  y: 12,  w: 408, h: 246 },
+  skipButton: { x: 356, y: 20,  w: 74,  h: 18  },
+  backButton: { x: 50,  y: 204, w: 92,  h: 28  },
+  nextButton: { x: 338, y: 204, w: 92,  h: 28  },
 };

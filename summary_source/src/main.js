@@ -3,7 +3,7 @@ import { WEAPONS } from './config/weapons.js';
 import { SoundManager } from './audio/sound-manager.js?v=3';
 import { ScreenManager } from './render/screen-manager.js?v=2';
 import { InputManager } from './input/input-manager.js?v=3';
-import { Game } from './game/game.js?v=15';
+import { Game } from './game/game.js?v=16';
 
 // ============================================================
 //  FULLSCREEN + LOCK ORIENTATION

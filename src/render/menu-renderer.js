@@ -444,9 +444,13 @@ export class MenuRenderer {
     ctx.fillText('На телефоне: левый джойстик — движение,', cx, p.y + 150);
     ctx.fillText('правый — прицел и огонь.', cx, p.y + 161);
 
-    // Кнопка возврата.
+    // Кнопки возврата: в обучении слева отдельная кнопка, справа — «Назад».
     this._drawSecondaryButton(
-      ctx, MENU_LAYOUT.backButton, 'НАЗАД',
+      ctx, MENU_LAYOUT.controlsTutorialButton, 'ОБУЧЕНИЕ',
+      false, this.game.menuTime
+    );
+    this._drawSecondaryButton(
+      ctx, MENU_LAYOUT.controlsBackButton, 'НАЗАД',
       true, this.game.menuTime
     );
 
