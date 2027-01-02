@@ -30,6 +30,7 @@ import { Weapon } from '../entities/weapon.js';
 import { ItemPickup } from '../entities/item-pickup.js';
 import { Mine } from '../entities/mine.js';
 import { EffectsManager } from '../fx/effects-manager.js';
+import { renderEnvironmentEffects } from '../fx/environment-effects.js';
 import { renderArena } from '../render/arena-renderer.js';
 import { HudRenderer } from '../render/hud-renderer.js';
 import { MenuRenderer } from '../render/menu-renderer.js';
@@ -2011,9 +2012,8 @@ export class Game {
   }
 
   _updateArenaHazards(dt) {
-    if (this.arenaHazards.length === 0) return;
-
     this.arenaTime += dt;
+    if (this.arenaHazards.length === 0) return;
 
     for (const h of this.arenaHazards) {
       const cycle = (this.arenaTime + (h.phase ?? 0)) % h.interval;
@@ -2200,6 +2200,7 @@ export class Game {
     ctx.save();
     ctx.translate(-camX, -camY);
     renderArena(ctx, camX, camY, viewW, viewH, this.currentArenaId);
+    renderEnvironmentEffects(ctx, camX, camY, viewW, viewH, this.currentArenaId, this.arenaTime);
     this._renderArenaHazards(ctx);
     this.spawnManager.render(ctx);
     this.renderMines(ctx);
